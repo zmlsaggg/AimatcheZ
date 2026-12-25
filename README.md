@@ -1,83 +1,122 @@
 # AimatcheZ
 
-**Community matchmaking for CS2.** Player-hosted lobbies, direct server ownership, and clear slot reservations.
+**Community matchmaking for CS2.** Player-hosted lobbies, shared discovery, and atomic server-slot reservations.
 
-AimatcheZ is a lightweight static site built for GitHub Pages. It has no framework, build step, or runtime dependency: the site is served directly from the repository root.
+The frontend is a static site hosted on GitHub Pages. The online matchmaking API runs separately on Cloudflare Workers and stores shared lobby state in Cloudflare D1.
 
-## Current state
+## What is implemented
 
-The current release is an interactive **local demo**, not a live multi-user matchmaking service.
+### Shared matchmaking
+- Public lobby list read from the API; visitors see the same lobbies.
+- Create 1v1, 2v2, and 5v5 lobbies with map, region, title, and the host's server address.
+- Join a specific team, leave a lobby, and close a lobby as its host.
+- Anonymous browser sessions with a random bearer token. No passwords or external identity provider are required for the beta.
+- The frontend refreshes the shared lobby list every five seconds.
+- Lobby reservations expire after six hours unless the host closes the lobby earlier.
 
-Implemented in the browser:
-- Create 1v1, 2v2, and 5v5 lobbies.
-- Host must provide an IP/domain and port.
-- A server address has a 10-player reservation budget shared by every lobby using that address.
-- 1v1 reserves 2 slots; 2v2 reserves 4; 5v5 reserves all 10.
-- One active 5v5 lobby is allowed in the current browser's local data.
-- Join a lobby, choose Team A or Team B, leave a lobby, and close a lobby as its host.
-- Filter by format, search by host/map/server, sort by creation time.
-- Reservations expire after six hours if they are not closed.
-- Changes are shared between tabs in the same browser through localStorage events.
+### Capacity rules enforced by D1
+- Every lobby reserves its full match size at creation: 1v1 = 2 slots, 2v2 = 4 slots, 5v5 = 10 slots.
+- All active lobbies using the same normalized server address share one capacity budget of 10 slots.
+- The total reservation for a server cannot exceed 10.
+- Only one active 5v5 lobby can exist across the whole site.
+- Team capacity and the overall lobby size are checked in database triggers.
+- Create-lobby writes (lobby + host seat) commit in one D1 batch or roll back together. The server-capacity trigger and unique partial index are database constraints, not browser-side checks.
 
-The demo stores lobby and nickname data in localStorage. It does **not** publish lobbies to other visitors, provide accounts, verify that a server is reachable, or enforce site-wide capacity. Nicknames are local demo identities and are not secure authentication. Do not use the demo's client-side limits as a production anti-abuse or capacity control.
+Cloudflare D1 runs a database's queries one at a time and `DB.batch()` executes its statements as one SQLite transaction. That is what makes the capacity and global 5v5 limits authoritative when several visitors submit requests almost at the same time.
 
-## Publish on GitHub Pages
+### What the site does not do
+- It does not start, provision, or monitor CS2 game servers. The host supplies a reachable server address and is responsible for the game server.
+- It does not prove that a submitted address belongs to the host or that the server is online.
+- Anonymous profiles are tied to the browser's stored bearer token. Clearing browser storage loses that anonymous identity. Add a real account provider before using the site for trusted competitive rankings or persistent player identities.
+- There is no ELO, anti-cheat, match result verification, or tournament system yet.
 
-1. Open **Settings → Pages** in this repository.
-2. Under **Build and deployment → Source**, select **GitHub Actions**.
-3. The workflow at `.github/workflows/pages.yml` deploys the repository root after every push to `main`, and can also be started manually from the Actions tab.
-4. Open **Settings → Pages → Visit site** after the first successful workflow run.
+## Deploy the backend (one-time setup)
 
-No API keys, build command, Node installation, or secret values are required for the static demo.
+You need a Cloudflare account. D1 and Workers have a Free plan; Cloudflare currently documents daily limits of 5 million rows read and 100,000 rows written for D1 Free.
 
-## Production matchmaking architecture
+1. Install Node.js, then authenticate Wrangler once:
+   ```bash
+   npx wrangler@4 login
+   ```
 
-GitHub Pages is only the frontend host. To let different players see and join the same lobbies, add an HTTPS API backed by a transactional database. The browser must stop treating localStorage as the source of truth once that API is connected.
+2. Create the shared database:
+   ```bash
+   cd worker
+   npx wrangler@4 d1 create aimatchez-db
+   ```
+   Wrangler returns a database ID. Put that exact value into `worker/wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
 
-Suggested API contract:
+3. Create the tables, indexes, and database triggers:
+   ```bash
+   npx wrangler@4 d1 migrations apply aimatchez-db --remote
+   ```
 
-| Method | Route | Purpose |
-| --- | --- | --- |
-| GET | `/api/lobbies` | List active public player-created lobbies |
-| POST | `/api/lobbies` | Create a lobby and reserve server slots |
-| POST | `/api/lobbies/:id/join` | Join a team with the authenticated player identity |
-| POST | `/api/lobbies/:id/leave` | Leave a lobby and release that player's seat |
-| POST | `/api/lobbies/:id/close` | Host closes the lobby and releases its reservation |
-| GET | `/api/servers/:id/capacity` | Return reserved and available slots for a host server |
+4. Deploy the API:
+   ```bash
+   npx wrangler@4 deploy
+   ```
+   Wrangler prints a URL similar to `https://aimatchez-api.<your-account>.workers.dev`.
 
-Every write must be authenticated and validated on the server. The server must derive the owner/player ID from the authenticated session; it must never trust a nickname or host ID sent by the browser.
+5. Open the repository's `config.js` and set the public Worker URL:
+   ```js
+   window.AIMATCHEZ_API_URL = "https://aimatchez-api.<your-account>.workers.dev";
+   ```
+   Commit and push that change to `main`.
 
-### Required atomic rules
+6. In `worker/wrangler.toml`, `ALLOWED_ORIGINS` already includes `https://zmlsaggg.github.io` and localhost for development. If the site uses a custom domain later, add its exact origin there and redeploy the Worker.
 
-**Per-server capacity:** lock the server row inside a database transaction, sum active reservations for that server, and reject a new lobby if the total would exceed 10. Reserve the full match capacity when the lobby is created, not one slot at a time as players arrive.
+7. Enable GitHub Pages in **Settings → Pages → Source → GitHub Actions**. The Pages workflow deploys the static frontend on pushes to `main`.
 
-**One global 5v5:** enforce the rule in the database, not with a frontend check. For PostgreSQL, a partial unique index is one option:
+## Local development
 
-```sql
-CREATE UNIQUE INDEX one_active_5v5_lobby
-ON lobbies (format)
-WHERE format = '5v5'
-  AND status IN ('open', 'ready', 'in_progress');
+Run the static frontend using any local static server, for example:
+
+```bash
+npx serve .
 ```
 
-The unique index makes concurrent create requests race safely: only one transaction can hold the active 5v5 entry. A friendly API error should be returned to the losing request.
+The deployed Worker allows `http://localhost:5173` by default. For another development origin, add it to `ALLOWED_ORIGINS` in `worker/wrangler.toml` and redeploy.
 
-**Same host server, multiple matches:** a server can have several lobbies at once as long as the sum of their reserved player slots stays at or below 10. Examples:
-- Five 1v1 lobbies = 10/10 slots.
-- Two 2v2 lobbies = 8/10 slots.
-- One 5v5 lobby = 10/10 slots.
-- A 2v2 plus three 1v1 lobbies = 10/10 slots.
+## API routes
 
-**Live updates:** use WebSockets or Server-Sent Events for immediate lobby changes. Polling can be used as an initial fallback. A client-side timer or browser lock is not sufficient for global matchmaking.
+| Method | Route | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/health` | No | API and database health |
+| POST | `/api/session` | No | Create an anonymous player session |
+| GET | `/api/session/me` | Bearer | Read current player |
+| PATCH | `/api/session/me` | Bearer | Change nickname |
+| GET | `/api/lobbies` | No | List shared active lobbies |
+| POST | `/api/lobbies` | Bearer | Create lobby and reserve slots atomically |
+| POST | `/api/lobbies/:id/join` | Bearer | Join Team A or Team B |
+| POST | `/api/lobbies/:id/leave` | Bearer | Leave a lobby |
+| POST | `/api/lobbies/:id/close` | Bearer | Host closes lobby |
+| GET | `/api/servers/capacity?address=IP:PORT&format=1v1` | No | Preview server capacity |
+
+## Capacity invariants
+
+The D1 migration at `worker/migrations/0001_init.sql` is the authoritative source for the constraints.
+
+- Five 1v1 lobbies on one server: 10/10 slots.
+- Two 2v2 lobbies on one server: 8/10 slots; one more 1v1 can fit.
+- One 5v5 lobby on one server: 10/10 slots.
+- One 2v2 plus three 1v1 lobbies on one server: 10/10 slots.
+- A 5v5 lobby on any server prevents another active 5v5 lobby on every other server until the first is closed or expires.
+
+The D1 batch is atomic. The server-capacity trigger sums existing active reservations for the normalized server key and aborts an insert that would exceed 10. A partial unique index allows at most one active 5v5 row globally. Team and total player-count triggers protect join operations too.
 
 ## Project structure
 
 - `index.html` — page structure and dialogs.
 - `styles.css` — responsive visual system.
-- `app.js` — local demo state and lobby rules.
-- `favicon.svg` — AimatcheZ mark.
-- `.github/workflows/pages.yml` — automatic Pages deployment.
+- `app.js` — API client, rendering, and lobby interactions.
+- `config.js` — public API URL (no secrets).
+- `worker/src/index.js` — Cloudflare Worker API.
+- `worker/migrations/0001_init.sql` — D1 schema, triggers, and indexes.
+- `worker/wrangler.toml` — Worker and D1 binding.
+- `.github/workflows/pages.yml` — GitHub Pages deployment.
 
-## Security note
+## Security
 
-Do not put backend secrets, service-role database keys, private server passwords, or API signing keys in this repository or in browser JavaScript. Public frontend configuration may contain a public API URL, but access control and all matchmaking invariants must be enforced by the backend.
+Never put Cloudflare API tokens, database credentials, private server passwords, or other secrets in `config.js` or browser JavaScript. The browser only contains the public Worker URL and an anonymous session token. The Worker stores only a hash of the bearer token.
+
+Before opening the beta to a large public audience, add request rate limits or Cloudflare Turnstile to anonymous session creation and lobby creation. Use real authentication before introducing ranks, ratings, prizes, or player penalties.
