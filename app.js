@@ -1,14 +1,13 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'aimatcheZ.demo.lobbies.v1';
-  const PROFILE_KEY = 'aimatcheZ.demo.profile.v1';
-  const SERVER_CAPACITY = 10;
-  const LOBBY_TTL_MS = 6 * 60 * 60 * 1000;
+  const TOKEN_KEY = 'aimatchez.session.token.v1';
+  const API_BASE = String(window.AIMATCHEZ_API_URL || '').trim().replace(/\/+$/, '');
+  const POLL_INTERVAL = 5000;
   const FORMATS = {
-    '1v1': { players: 2, perTeam: 1, label: '1v1', slots: 2 },
-    '2v2': { players: 4, perTeam: 2, label: '2v2', slots: 4 },
-    '5v5': { players: 10, perTeam: 5, label: '5v5', slots: 10 }
+    '1v1': { players: 2, perTeam: 1, slots: 2 },
+    '2v2': { players: 4, perTeam: 2, slots: 4 },
+    '5v5': { players: 10, perTeam: 5, slots: 10 }
   };
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -16,195 +15,63 @@
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
-
-  let state = readState();
-  let profile = readProfile();
+  const state = { lobbies: [], session: null, online: false, filter: 'all', loading: false };
   let selectedFormat = '1v1';
-  let activeFilter = 'all';
   let currentJoinId = null;
+  let capacityTimer = null;
 
-  function readState() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"lobbies":[]}');
-      return { lobbies: Array.isArray(parsed.lobbies) ? parsed.lobbies : [] };
-    } catch {
-      return { lobbies: [] };
-    }
-  }
-
-  function writeState() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      toast('Браузер не разрешил сохранить данные лобби.', 'error');
-    }
-  }
-
-  function readProfile() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
-      if (saved && typeof saved.nickname === 'string' && saved.nickname.trim()) {
-        return { id: String(saved.id || localId(saved.nickname)), nickname: saved.nickname };
+  async function api(path, options = {}) {
+    if (!API_BASE) throw new Error('Backend ещё не подключён. Укажи адрес Cloudflare Worker в config.js.');
+    const headers = { 'content-type': 'application/json', ...(options.headers || {}) };
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) headers.authorization = 'Bearer ' + token;
+    const response = await fetch(API_BASE + path, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: 'no-store'
+    });
+    let payload;
+    try { payload = await response.json(); } catch { payload = {}; }
+    if (!response.ok) {
+      if (response.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        state.session = null;
+        state.online = false;
+        setConnection('offline');
       }
-    } catch { /* use the default profile */ }
-    return { id: localId('Игрок'), nickname: 'Игрок' };
+      throw new Error(payload.message || payload.error || 'Ошибка API (' + response.status + ').');
+    }
+    return payload;
   }
 
-  function localId(nickname) {
-    return 'local:' + String(nickname).trim().toLocaleLowerCase('ru-RU');
-  }
-
-  function saveProfile(nickname) {
-    profile = { id: localId(nickname), nickname };
-    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* profile remains in memory */ }
-    updateProfileUI();
-    render();
-  }
-
-  function cleanExpired() {
-    const now = Date.now();
-    const before = state.lobbies.length;
-    state.lobbies = state.lobbies.filter((lobby) => Number(lobby.expiresAt || 0) > now && lobby.status !== 'closed');
-    if (state.lobbies.length !== before) writeState();
-  }
-
-  function activeLobbies() {
-    cleanExpired();
-    return state.lobbies;
-  }
-
-  function getServerKey(address) {
-    return String(address || '').trim().toLowerCase();
-  }
-
-  function getReservedSlots(address) {
-    const key = getServerKey(address);
-    return activeLobbies().filter((lobby) => getServerKey(lobby.serverAddress) === key)
-      .reduce((sum, lobby) => sum + Number(lobby.reservedSlots || FORMATS[lobby.format]?.slots || 0), 0);
-  }
-
-  function getGlobal5v5() {
-    return activeLobbies().some((lobby) => lobby.format === '5v5');
+  function setConnection(status) {
+    const label = $('#connection-state');
+    const dot = $('.pulse-dot');
+    if (!label || !dot) return;
+    const values = {
+      connecting: 'CONNECTING',
+      online: 'ONLINE API',
+      offline: API_BASE ? 'API OFFLINE' : 'API NOT SET'
+    };
+    label.textContent = values[status] || values.offline;
+    dot.style.background = status === 'online' ? 'var(--lime)' : status === 'connecting' ? 'var(--orange)' : '#68746b';
+    dot.style.boxShadow = status === 'online' ? '0 0 10px rgba(200,243,106,.55)' : 'none';
   }
 
   function updateProfileUI() {
-    const name = $('#profile-name');
-    const avatar = $('#profile-avatar');
-    if (name) name.textContent = profile.nickname;
-    if (avatar) avatar.textContent = profile.nickname.trim().charAt(0).toLocaleUpperCase('ru-RU') || 'И';
+    const nickname = state.session?.nickname || 'Нет профиля';
+    $('#profile-name').textContent = nickname;
+    $('#profile-avatar').textContent = state.session?.nickname?.trim().charAt(0).toLocaleUpperCase('ru-RU') || '?';
   }
 
   function timeAgo(timestamp) {
-    const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+    const minutes = Math.max(0, Math.floor((Date.now() - Number(timestamp || Date.now())) / 60000));
     if (minutes < 1) return 'только что';
     if (minutes < 60) return minutes + ' мин. назад';
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return hours + ' ч. назад';
     return Math.floor(hours / 24) + ' дн. назад';
-  }
-
-  function teamSlots(lobby, team) {
-    const size = FORMATS[lobby.format].perTeam;
-    const players = lobby.players.filter((player) => player.team === team);
-    return Array.from({ length: size }, (_, index) => {
-      const player = players[index];
-      const isHost = player && player.id === lobby.hostId;
-      if (!player) return '<span class="player-slot free-slot" aria-label="Свободно">+</span>';
-      const initial = escapeHtml(player.name.trim().charAt(0).toLocaleUpperCase('ru-RU') || '?');
-      return '<span class="player-slot' + (isHost ? ' host-slot' : '') + '" title="' + escapeHtml(player.name) + '" aria-label="' + escapeHtml(player.name) + '">' + initial + '</span>';
-    }).join('');
-  }
-
-  function renderLobbyCard(lobby) {
-    const format = FORMATS[lobby.format];
-    const filled = lobby.players.length;
-    const full = filled >= format.players;
-    const isHost = lobby.hostId === profile.id;
-    const ownPlayer = lobby.players.some((player) => player.id === profile.id);
-    const title = lobby.title || (lobby.format + ' · ' + lobby.map);
-    const status = full ? 'СОСТАВ СОБРАН' : 'ИЩУТ ИГРОКОВ';
-    const hostAvatar = escapeHtml(lobby.hostName.trim().charAt(0).toLocaleUpperCase('ru-RU') || 'H');
-    const serverText = escapeHtml(lobby.serverAddress);
-
-    let actionMarkup = '';
-    if (isHost) {
-      actionMarkup = '<button class="button button-secondary" type="button" disabled>Ты хост</button>';
-    } else if (ownPlayer) {
-      actionMarkup = '<button class="button button-secondary" type="button" disabled>Ты в лобби</button>';
-    } else if (full || lobby.status === 'ready') {
-      actionMarkup = '<button class="button button-secondary" type="button" disabled>Состав собран</button>';
-    } else {
-      actionMarkup = '<button class="button button-primary" type="button" data-join="' + escapeHtml(lobby.id) + '">Занять место <span>↗</span></button>';
-    }
-
-    const leaveMarkup = ownPlayer && !isHost
-      ? '<div class="lobby-owner-actions"><button type="button" data-leave="' + escapeHtml(lobby.id) + '">Покинуть лобби</button></div>'
-      : '';
-    const ownerMarkup = isHost
-      ? '<div class="lobby-owner-actions"><button class="danger" type="button" data-cancel="' + escapeHtml(lobby.id) + '">' + (full ? 'Завершить матч и освободить сервер' : 'Закрыть лобби') + '</button></div>'
-      : '';
-
-    return '<article class="lobby-card" data-format="' + escapeHtml(lobby.format) + '">' +
-      '<div class="lobby-card-top"><span class="format-badge" data-format="' + escapeHtml(lobby.format) + '">' + escapeHtml(lobby.format) + ' <span>·</span> ' + format.players + ' PLAYERS</span>' +
-      '<span class="status-badge' + (full ? ' full' : '') + '"><i></i>' + status + '</span></div>' +
-      '<h3>' + escapeHtml(title) + '</h3>' +
-      '<div class="lobby-subline">' + escapeHtml(lobby.map) + ' <span>·</span> ' + escapeHtml(lobby.region) + '</div>' +
-      '<div class="team-display"><div class="team-block"><div class="team-caption"><span>КОМАНДА A</span><b>' + lobby.players.filter((p) => p.team === 'A').length + '/' + format.perTeam + '</b></div><div class="player-slots">' + teamSlots(lobby, 'A') + '</div></div>' +
-      '<div class="vs-mark">VS</div>' +
-      '<div class="team-block"><div class="team-caption"><span>КОМАНДА B</span><b>' + lobby.players.filter((p) => p.team === 'B').length + '/' + format.perTeam + '</b></div><div class="player-slots">' + teamSlots(lobby, 'B') + '</div></div></div>' +
-      '<div class="lobby-meta"><span><span class="meta-pin">⌖</span>' + escapeHtml(lobby.region) + '</span><span><b>' + (format.players - filled) + '</b> мест свободно</span></div>' +
-      '<div class="lobby-meta"><span class="lobby-host"><span class="avatar">' + hostAvatar + '</span>Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong></span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
-      '<div class="lobby-meta"><span>SERVER</span><span class="join-server">' + serverText + '</span></div>' +
-      '<div class="lobby-card-footer">' + actionMarkup + '</div>' + leaveMarkup + ownerMarkup + '</article>';
-  }
-
-  function render() {
-    const lobbies = activeLobbies();
-    const filtered = lobbies.filter((lobby) => {
-      const matchesFormat = activeFilter === 'all' || lobby.format === activeFilter;
-      const query = ($('#lobby-search')?.value || '').trim().toLocaleLowerCase('ru-RU');
-      const searchable = [lobby.title, lobby.map, lobby.region, lobby.hostName, lobby.serverAddress, lobby.format].join(' ').toLocaleLowerCase('ru-RU');
-      return matchesFormat && (!query || searchable.includes(query));
-    });
-
-    const sort = $('#sort-select')?.value || 'newest';
-    filtered.sort((a, b) => sort === 'oldest' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt);
-
-    const counts = {
-      all: lobbies.length,
-      '1v1': lobbies.filter((lobby) => lobby.format === '1v1').length,
-      '2v2': lobbies.filter((lobby) => lobby.format === '2v2').length,
-      '5v5': lobbies.filter((lobby) => lobby.format === '5v5').length
-    };
-
-    $('#count-all').textContent = counts.all;
-    $('#count-1v1').textContent = counts['1v1'];
-    $('#count-2v2').textContent = counts['2v2'];
-    $('#count-5v5').textContent = counts['5v5'];
-    $('#visible-count').textContent = filtered.length;
-    $('#stat-lobbies').textContent = lobbies.length;
-    $('#stat-players').textContent = lobbies.reduce((sum, lobby) => sum + lobby.players.length, 0);
-
-    const has5v5 = counts['5v5'] > 0;
-    $('#stat-5v5').innerHTML = (has5v5 ? '1' : '0') + '<span class="stat-total">/1</span>';
-    $('#global-state').textContent = has5v5 ? '1 / 1' : '0 / 1';
-    $('#global-track-fill').style.width = has5v5 ? '100%' : '0%';
-
-    const grid = $('#lobby-grid');
-    if (!filtered.length) {
-      const isSearch = Boolean(($('#lobby-search').value || '').trim()) || activeFilter !== 'all';
-      grid.innerHTML = '<div class="empty-state"><div class="empty-icon"><span></span><span></span><span></span><b>' + (isSearch ? '⌕' : '+') + '</b></div>' +
-        '<div class="empty-kicker">' + (isSearch ? 'NO RESULTS' : 'NO MATCHES YET') + '</div>' +
-        '<h3>' + (isSearch ? 'Ничего не найдено.' : 'Здесь пока тихо.') + '</h3>' +
-        '<p>' + (isSearch ? 'Попробуй изменить фильтр или поисковый запрос.' : 'Создай первое лобби, укажи свой сервер и дождись соперников.') + '</p>' +
-        (isSearch ? '<button class="button button-secondary" type="button" data-reset-filters>Сбросить фильтры</button>' : '<button class="button button-secondary" id="empty-create" type="button">Создать первое лобби <span>↗</span></button>') +
-        '</div>';
-    } else {
-      grid.innerHTML = filtered.map(renderLobbyCard).join('');
-    }
-
-    $$('.format-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.filter === activeFilter));
-    updateCreatePreview();
   }
 
   function toast(message, type = 'success') {
@@ -244,20 +111,107 @@
     node.hidden = true;
   }
 
-  function updateCreatePreview() {
-    const format = FORMATS[selectedFormat];
-    $('#reservation-format').innerHTML = selectedFormat + ' <span>·</span> ' + format.slots + ' слота';
-    $('#reservation-note').textContent = 'Будет зарезервировано ' + format.slots + ' из 10 слотов на этом сервере.';
-    $('#reservation-slots').setAttribute('aria-label', format.slots + ' слотов будут зарезервированы');
-    $$('#reservation-slots i').forEach((slot, index) => slot.classList.toggle('reserved', index < format.slots));
+  function teamSlots(lobby, team) {
+    const size = FORMATS[lobby.format].perTeam;
+    const players = lobby.players.filter((player) => player.team === team);
+    return Array.from({ length: size }, (_, index) => {
+      const player = players[index];
+      const isHost = player && player.id === lobby.hostId;
+      if (!player) return '<span class="player-slot free-slot" aria-label="Свободно">+</span>';
+      const initial = escapeHtml(player.name.trim().charAt(0).toLocaleUpperCase('ru-RU') || '?');
+      return '<span class="player-slot' + (isHost ? ' host-slot' : '') + '" title="' + escapeHtml(player.name) + '" aria-label="' + escapeHtml(player.name) + '">' + initial + '</span>';
+    }).join('');
+  }
 
-    const warning = $('#format-warning');
-    if (selectedFormat === '5v5' && getGlobal5v5()) {
-      warning.textContent = 'Глобальный слот 5v5 уже занят. Создать ещё одно лобби этого формата нельзя, пока текущее не будет закрыто.';
-      warning.hidden = false;
+  function renderLobbyCard(lobby) {
+    const format = FORMATS[lobby.format];
+    const filled = lobby.players.length;
+    const full = filled >= format.players || lobby.status === 'ready';
+    const isHost = lobby.hostId === state.session?.id;
+    const ownPlayer = lobby.players.some((player) => player.id === state.session?.id);
+    const title = lobby.title || (lobby.format + ' · ' + lobby.map);
+    const status = full ? 'СОСТАВ СОБРАН' : 'ИЩУТ ИГРОКОВ';
+    const hostAvatar = escapeHtml(lobby.hostName.trim().charAt(0).toLocaleUpperCase('ru-RU') || 'H');
+    const actionMarkup = isHost
+      ? '<button class="button button-secondary" type="button" disabled>Ты хост</button>'
+      : ownPlayer
+        ? '<button class="button button-secondary" type="button" disabled>Ты в лобби</button>'
+        : full
+          ? '<button class="button button-secondary" type="button" disabled>Состав собран</button>'
+          : '<button class="button button-primary" type="button" data-join="' + escapeHtml(lobby.id) + '">Занять место <span>↗</span></button>';
+
+    const leaveMarkup = ownPlayer && !isHost
+      ? '<div class="lobby-owner-actions"><button type="button" data-leave="' + escapeHtml(lobby.id) + '">Покинуть лобби</button></div>'
+      : '';
+    const ownerMarkup = isHost
+      ? '<div class="lobby-owner-actions"><button class="danger" type="button" data-cancel="' + escapeHtml(lobby.id) + '">' + (full ? 'Завершить матч и освободить сервер' : 'Закрыть лобби') + '</button></div>'
+      : '';
+
+    return '<article class="lobby-card" data-format="' + escapeHtml(lobby.format) + '">' +
+      '<div class="lobby-card-top"><span class="format-badge" data-format="' + escapeHtml(lobby.format) + '">' + escapeHtml(lobby.format) + ' <span>·</span> ' + format.players + ' PLAYERS</span>' +
+      '<span class="status-badge' + (full ? ' full' : '') + '"><i></i>' + status + '</span></div>' +
+      '<h3>' + escapeHtml(title) + '</h3>' +
+      '<div class="lobby-subline">' + escapeHtml(lobby.map) + ' <span>·</span> ' + escapeHtml(lobby.region) + '</div>' +
+      '<div class="team-display"><div class="team-block"><div class="team-caption"><span>КОМАНДА A</span><b>' + lobby.players.filter((p) => p.team === 'A').length + '/' + format.perTeam + '</b></div><div class="player-slots">' + teamSlots(lobby, 'A') + '</div></div>' +
+      '<div class="vs-mark">VS</div>' +
+      '<div class="team-block"><div class="team-caption"><span>КОМАНДА B</span><b>' + lobby.players.filter((p) => p.team === 'B').length + '/' + format.perTeam + '</b></div><div class="player-slots">' + teamSlots(lobby, 'B') + '</div></div></div>' +
+      '<div class="lobby-meta"><span><span class="meta-pin">⌖</span>' + escapeHtml(lobby.region) + '</span><span><b>' + (format.players - filled) + '</b> мест свободно</span></div>' +
+      '<div class="lobby-meta"><span class="lobby-host"><span class="avatar">' + hostAvatar + '</span>Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong></span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
+      '<div class="lobby-meta"><span>SERVER</span><span class="join-server">' + escapeHtml(lobby.serverAddress) + '</span></div>' +
+      '<div class="lobby-card-footer">' + actionMarkup + '</div>' + leaveMarkup + ownerMarkup + '</article>';
+  }
+
+  function render() {
+    const lobbies = state.lobbies;
+    const query = ($('#lobby-search')?.value || '').trim().toLocaleLowerCase('ru-RU');
+    const filtered = lobbies.filter((lobby) => {
+      const matchesFormat = state.filter === 'all' || lobby.format === state.filter;
+      const searchable = [lobby.title, lobby.map, lobby.region, lobby.hostName, lobby.serverAddress, lobby.format].join(' ').toLocaleLowerCase('ru-RU');
+      return matchesFormat && (!query || searchable.includes(query));
+    });
+    const sort = $('#sort-select')?.value || 'newest';
+    filtered.sort((a, b) => sort === 'oldest' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt);
+    const counts = {
+      all: lobbies.length,
+      '1v1': lobbies.filter((lobby) => lobby.format === '1v1').length,
+      '2v2': lobbies.filter((lobby) => lobby.format === '2v2').length,
+      '5v5': lobbies.filter((lobby) => lobby.format === '5v5').length
+    };
+
+    $('#count-all').textContent = counts.all;
+    $('#count-1v1').textContent = counts['1v1'];
+    $('#count-2v2').textContent = counts['2v2'];
+    $('#count-5v5').textContent = counts['5v5'];
+    $('#visible-count').textContent = filtered.length;
+    $('#stat-lobbies').textContent = lobbies.length;
+    $('#stat-players').textContent = lobbies.reduce((sum, lobby) => sum + lobby.players.length, 0);
+    $('#stat-5v5').innerHTML = (counts['5v5'] ? '1' : '0') + '<span class="stat-total">/1</span>';
+    $('#global-state').textContent = counts['5v5'] ? '1 / 1' : '0 / 1';
+    $('#global-track-fill').style.width = counts['5v5'] ? '100%' : '0%';
+
+    const grid = $('#lobby-grid');
+    if (!filtered.length) {
+      const isSearch = Boolean(query) || state.filter !== 'all';
+      const offline = !API_BASE || !state.online;
+      const heading = offline ? 'Матчмейкинг ещё не подключён.' : isSearch ? 'Ничего не найдено.' : 'Здесь пока тихо.';
+      const description = offline
+        ? 'Сначала нужно развернуть API и подключить адрес Worker в config.js. После этого все посетители будут видеть общие лобби.'
+        : isSearch
+          ? 'Попробуй изменить фильтр или поисковый запрос.'
+          : 'Создай первое лобби, укажи свой сервер и дождись соперников.';
+      grid.innerHTML = '<div class="empty-state"><div class="empty-icon"><span></span><span></span><span></span><b>' + (offline ? '!' : isSearch ? '⌕' : '+') + '</b></div>' +
+        '<div class="empty-kicker">' + (offline ? 'BACKEND REQUIRED' : isSearch ? 'NO RESULTS' : 'NO MATCHES YET') + '</div>' +
+        '<h3>' + heading + '</h3><p>' + description + '</p>' +
+        (offline ? '<button class="button button-secondary" type="button" id="retry-connection">Проверить подключение</button>' :
+          isSearch ? '<button class="button button-secondary" type="button" data-reset-filters>Сбросить фильтры</button>' :
+          '<button class="button button-secondary" id="empty-create" type="button">Создать первое лобби <span>↗</span></button>') +
+        '</div>';
     } else {
-      warning.hidden = true;
+      grid.innerHTML = filtered.map(renderLobbyCard).join('');
     }
+
+    $$('.format-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.filter === state.filter));
+    updateCreatePreview();
   }
 
   function openCreateModal() {
@@ -270,99 +224,85 @@
     openModal('create-modal');
   }
 
-  function validateAddress(value) {
-    const address = value.trim();
-    const match = address.match(/^(.+):(\d{1,5})$/);
-    if (!match) return false;
-    const host = match[1].replace(/^\[|\]$/g, '');
-    const port = Number(match[2]);
-    if (!Number.isInteger(port) || port < 1 || port > 65535 || /\s/.test(host)) return false;
-    if (host.includes(':')) return /^[0-9a-f:.]+$/i.test(host); // bracketed IPv6
-    const octets = host.split('.');
-    if (octets.length === 4 && octets.every((part) => /^\d{1,3}$/.test(part))) {
-      return octets.every((part) => Number(part) >= 0 && Number(part) <= 255);
+  function updateCreatePreview() {
+    const spec = FORMATS[selectedFormat];
+    $('#reservation-format').innerHTML = selectedFormat + ' <span>·</span> ' + spec.slots + ' слота';
+    $('#reservation-note').textContent = state.online
+      ? 'После публикации эти слоты атомарно резервируются в общей базе.'
+      : 'Ожидает подключения серверной базы.';
+    $('#reservation-slots').setAttribute('aria-label', spec.slots + ' слотов будут зарезервированы');
+    $$('#reservation-slots i').forEach((slot, index) => slot.classList.toggle('reserved', index < spec.slots));
+    $('#format-warning').hidden = !(selectedFormat === '5v5' && state.lobbies.some((lobby) => lobby.format === '5v5'));
+    if (!$('#format-warning').hidden) {
+      $('#format-warning').textContent = 'Глобальный слот 5v5 уже занят. Другое лобби этого формата нельзя создать до закрытия текущего.';
     }
-    if (host.toLowerCase() === 'localhost') return true;
-    if (host.length > 253 || !host.includes('.')) return false;
-    return host.split('.').every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part));
+    scheduleCapacityCheck();
   }
 
-  function createLobby(event) {
+  function scheduleCapacityCheck() {
+    window.clearTimeout(capacityTimer);
+    capacityTimer = window.setTimeout(checkCapacity, 300);
+  }
+
+  async function checkCapacity() {
+    const address = $('#server-address').value.trim();
+    if (!state.online || !address.includes(':')) return;
+    try {
+      const query = new URLSearchParams({ address, format: selectedFormat });
+      const capacity = await api('/api/servers/capacity?' + query.toString());
+      const note = $('#reservation-note');
+      note.textContent = 'На сервере занято ' + capacity.reserved + '/10 слотов. ' +
+        (capacity.canFit ? 'После создания останется ' + (capacity.available - capacity.required) + ' свободно.' :
+          'Недостаточно мест для выбранного формата.') +
+        (selectedFormat === '5v5' && !capacity.global5v5Available ? ' Глобальный слот 5v5 занят.' : '');
+      note.style.color = capacity.canFit && (selectedFormat !== '5v5' || capacity.global5v5Available) ? 'var(--lime)' : 'var(--orange-bright)';
+    } catch { /* The authoritative check happens in the create transaction. */ }
+  }
+
+  async function createLobby(event) {
     event.preventDefault();
     clearError('create-error');
-    const address = $('#server-address').value.trim();
-    if (!profile.nickname || profile.nickname.length < 3) {
-      showError('create-error', 'Сначала укажи игровой никнейм длиной от 3 до 16 символов.');
+    if (!state.online || !state.session) {
+      showError('create-error', 'Нет подключения к серверу матчмейкинга. Проверь адрес Worker и повтори попытку.');
       return;
     }
-    if (!validateAddress(address)) {
-      showError('create-error', 'Проверь адрес: нужен IP или домен с портом, например 123.45.67.89:27015.');
-      $('#server-address').focus();
-      return;
-    }
-
-    const format = FORMATS[selectedFormat];
-    if (selectedFormat === '5v5' && getGlobal5v5()) {
-      showError('create-error', 'Глобальный слот 5v5 уже занят. Закрой действующее лобби, прежде чем создавать новое.');
-      return;
-    }
-
-    const reserved = getReservedSlots(address);
-    if (reserved + format.slots > SERVER_CAPACITY) {
-      const free = SERVER_CAPACITY - reserved;
-      showError('create-error', 'На этом сервере осталось ' + free + ' свободных слотов, а для формата ' + selectedFormat + ' требуется ' + format.slots + '. Выбери другой адрес или дождись освобождения мест.');
-      return;
-    }
-
-    const now = Date.now();
-    const customTitle = $('#lobby-title').value.trim();
-    const lobby = {
-      id: makeId(),
+    const serverAddress = $('#server-address').value.trim();
+    const body = {
       format: selectedFormat,
-      title: customTitle.slice(0, 36),
+      serverAddress,
       map: $('#map-select').value,
       region: $('#region-select').value,
-      serverAddress: address,
-      hostId: profile.id,
-      hostName: profile.nickname,
-      players: [{ id: profile.id, name: profile.nickname, team: 'A', joinedAt: now }],
-      reservedSlots: format.slots,
-      status: 'open',
-      createdAt: now,
-      expiresAt: now + LOBBY_TTL_MS
+      title: $('#lobby-title').value.trim()
     };
-
-    state.lobbies.push(lobby);
-    writeState();
-    closeModal();
-    activeFilter = 'all';
-    $('#lobby-search').value = '';
-    render();
-    $('#matches').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    toast('Лобби создано. В демо-режиме его видишь только ты.');
-  }
-
-  function makeId() {
-    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
-    return 'lobby-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    const submit = $('#create-form button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await api('/api/lobbies', { method: 'POST', body });
+      closeModal();
+      state.filter = 'all';
+      $('#lobby-search').value = '';
+      await refreshLobbies();
+      $('#matches').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      toast('Лобби опубликовано. Теперь оно видно всем посетителям сайта.');
+    } catch (error) {
+      showError('create-error', error.message);
+    } finally {
+      submit.disabled = false;
+    }
   }
 
   function showJoinModal(id) {
-    const lobby = activeLobbies().find((item) => item.id === id);
+    const lobby = state.lobbies.find((item) => item.id === id);
     if (!lobby) return;
-    if (lobby.hostId === profile.id) {
-      toast('Ты уже хост этого лобби.', 'error');
-      return;
-    }
-    if (lobby.players.some((player) => player.id === profile.id)) {
-      toast('Ты уже находишься в этом лобби.', 'error');
-      return;
-    }
-    if (lobby.players.length >= FORMATS[lobby.format].players) return;
+    if (!state.session) return toast('Сессия ещё не подключена.', 'error');
+    const isHost = lobby.hostId === state.session.id;
+    if (isHost || lobby.players.some((player) => player.id === state.session.id)) return;
+    const spec = FORMATS[lobby.format];
+    if (lobby.players.length >= spec.players) return;
 
     currentJoinId = id;
-    const freeA = FORMATS[lobby.format].perTeam - lobby.players.filter((p) => p.team === 'A').length;
-    const freeB = FORMATS[lobby.format].perTeam - lobby.players.filter((p) => p.team === 'B').length;
+    const freeA = spec.perTeam - lobby.players.filter((player) => player.team === 'A').length;
+    const freeB = spec.perTeam - lobby.players.filter((player) => player.team === 'B').length;
     $('#join-summary').innerHTML = '<b>' + escapeHtml(lobby.title || (lobby.format + ' · ' + lobby.map)) + '</b>' +
       '<span>' + escapeHtml(lobby.format) + ' · ' + escapeHtml(lobby.map) + ' · ' + escapeHtml(lobby.region) + '</span>' +
       '<span class="join-server">SERVER: ' + escapeHtml(lobby.serverAddress) + '</span>';
@@ -372,98 +312,138 @@
     openModal('join-modal');
   }
 
-  function joinLobby(event) {
+  async function joinLobby(event) {
     event.preventDefault();
     clearError('join-error');
-    const lobby = activeLobbies().find((item) => item.id === currentJoinId);
-    if (!lobby) {
-      showError('join-error', 'Это лобби больше не доступно.');
-      return;
+    if (!currentJoinId) return;
+    const submit = $('#join-form button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await api('/api/lobbies/' + encodeURIComponent(currentJoinId) + '/join', {
+        method: 'POST', body: { team: $('#join-team').value }
+      });
+      closeModal();
+      await refreshLobbies();
+      toast('Ты занял место в общем лобби.');
+    } catch (error) {
+      showError('join-error', error.message);
+      await refreshLobbies();
+    } finally {
+      submit.disabled = false;
     }
-    const format = FORMATS[lobby.format];
-    if (lobby.players.length >= format.players || lobby.status === 'ready') {
-      showError('join-error', 'Свободных мест больше нет.');
-      return;
-    }
-    if (lobby.players.some((player) => player.id === profile.id)) {
-      showError('join-error', 'Этот профиль уже находится в лобби.');
-      return;
-    }
-    const team = $('#join-team').value;
-    const inTeam = lobby.players.filter((player) => player.team === team).length;
-    if (inTeam >= format.perTeam) {
-      showError('join-error', 'В этой команде больше нет свободных мест. Выбери другую.');
-      return;
-    }
-    lobby.players.push({ id: profile.id, name: profile.nickname, team, joinedAt: Date.now() });
-    if (lobby.players.length >= format.players) lobby.status = 'ready';
-    writeState();
-    closeModal();
-    render();
-    toast(lobby.status === 'ready' ? 'Состав собран. Можно подключаться к серверу хоста.' : 'Ты занял место в лобби.');
   }
 
-  function leaveLobby(id) {
-    const lobby = activeLobbies().find((item) => item.id === id);
-    if (!lobby) return;
-    if (lobby.hostId === profile.id) return;
-    lobby.players = lobby.players.filter((player) => player.id !== profile.id);
-    lobby.status = 'open';
-    writeState();
-    render();
-    toast('Ты покинул лобби.');
+  async function leaveLobby(id) {
+    try {
+      await api('/api/lobbies/' + encodeURIComponent(id) + '/leave', { method: 'POST', body: {} });
+      await refreshLobbies();
+      toast('Ты покинул лобби.');
+    } catch (error) { toast(error.message, 'error'); }
   }
 
-  function cancelLobby(id) {
-    const lobby = activeLobbies().find((item) => item.id === id);
-    if (!lobby || lobby.hostId !== profile.id) {
-      toast('Закрыть лобби может только его хост.', 'error');
-      return;
-    }
-    state.lobbies = state.lobbies.filter((item) => item.id !== id);
-    writeState();
-    render();
-    toast('Лобби закрыто. Слоты сервера освобождены.');
+  async function closeLobby(id) {
+    try {
+      await api('/api/lobbies/' + encodeURIComponent(id) + '/close', { method: 'POST', body: {} });
+      await refreshLobbies();
+      toast('Лобби закрыто. Все серверные слоты освобождены.');
+    } catch (error) { toast(error.message, 'error'); }
   }
 
   function openProfileModal() {
-    $('#nickname-input').value = profile.nickname;
+    if (!state.session) return toast('Сервер матчмейкинга пока не подключён.', 'error');
+    $('#nickname-input').value = state.session.nickname;
     clearError('profile-error');
     openModal('profile-modal');
   }
 
-  function saveProfileFromForm(event) {
+  async function saveProfile(event) {
     event.preventDefault();
     clearError('profile-error');
     const nickname = $('#nickname-input').value.trim().replace(/\s+/g, ' ');
-    if (nickname.length < 3 || nickname.length > 16) {
-      showError('profile-error', 'Никнейм должен содержать от 3 до 16 символов.');
+    if ([...nickname].length < 3 || [...nickname].length > 16 || !/^[\p{L}\p{N}_ .-]+$/u.test(nickname)) {
+      showError('profile-error', 'Никнейм должен содержать 3–16 символов: буквы, цифры, пробел, точку, дефис или подчёркивание.');
       return;
     }
-    if (!/^[\p{L}\p{N}_ .-]+$/u.test(nickname)) {
-      showError('profile-error', 'Используй буквы, цифры, пробел, точку, дефис или подчёркивание.');
+    try {
+      const result = await api('/api/session/me', { method: 'PATCH', body: { nickname } });
+      state.session = result.user;
+      updateProfileUI();
+      closeModal();
+      await refreshLobbies();
+      toast('Никнейм обновлён.');
+    } catch (error) { showError('profile-error', error.message); }
+  }
+
+  async function refreshLobbies() {
+    if (!state.online) return;
+    try {
+      const result = await api('/api/lobbies');
+      state.lobbies = Array.isArray(result.lobbies) ? result.lobbies : [];
+      render();
+    } catch (error) {
+      if (state.online) {
+        state.online = false;
+        setConnection('offline');
+        render();
+        toast('Потеряно соединение с API: ' + error.message, 'error');
+      }
+    }
+  }
+
+  async function initialize() {
+    setConnection('connecting');
+    updateProfileUI();
+    if (!API_BASE) {
+      setConnection('offline');
+      render();
       return;
     }
-    saveProfile(nickname);
-    closeModal();
-    toast('Профиль обновлён.');
+    try {
+      let token = localStorage.getItem(TOKEN_KEY);
+      if (token) {
+        try {
+          const result = await api('/api/session/me');
+          state.session = result.user;
+        } catch {
+          localStorage.removeItem(TOKEN_KEY);
+          token = null;
+        }
+      }
+      if (!token || !state.session) {
+        const created = await api('/api/session', { method: 'POST', body: {} });
+        localStorage.setItem(TOKEN_KEY, created.token);
+        state.session = created.user;
+      }
+      await api('/api/health');
+      state.online = true;
+      setConnection('online');
+      updateProfileUI();
+      await refreshLobbies();
+      if (!state.online) return;
+      window.setInterval(refreshLobbies, POLL_INTERVAL);
+    } catch (error) {
+      state.online = false;
+      setConnection('offline');
+      render();
+      toast('Не удалось подключить матчмейкинг: ' + error.message, 'error');
+    }
   }
 
   function resetFilters() {
-    activeFilter = 'all';
+    state.filter = 'all';
     $('#lobby-search').value = '';
     render();
   }
 
-  // Main interactions
   $('#hero-create').addEventListener('click', openCreateModal);
   $('#section-create').addEventListener('click', openCreateModal);
   $('#closing-create').addEventListener('click', openCreateModal);
-  $('#empty-create')?.addEventListener('click', openCreateModal);
   $('#create-form').addEventListener('submit', createLobby);
   $('#join-form').addEventListener('submit', joinLobby);
-  $('#profile-form').addEventListener('submit', saveProfileFromForm);
+  $('#profile-form').addEventListener('submit', saveProfile);
   $('#profile-button').addEventListener('click', openProfileModal);
+  $('#server-address').addEventListener('input', scheduleCapacityCheck);
+  $('#server-address').addEventListener('blur', checkCapacity);
 
   $$('.format-choice').forEach((button) => {
     button.addEventListener('click', () => {
@@ -472,36 +452,34 @@
       updateCreatePreview();
     });
   });
-
   $$('.format-tab').forEach((button) => {
     button.addEventListener('click', () => {
-      activeFilter = button.dataset.filter;
+      state.filter = button.dataset.filter;
       render();
     });
   });
   $('#lobby-search').addEventListener('input', render);
   $('#sort-select').addEventListener('change', render);
-
   $('#lobby-grid').addEventListener('click', (event) => {
     const createButton = event.target.closest('#empty-create');
+    const retryButton = event.target.closest('#retry-connection');
     const joinButton = event.target.closest('[data-join]');
     const leaveButton = event.target.closest('[data-leave]');
-    const cancelButton = event.target.closest('[data-cancel]');
+    const closeButton = event.target.closest('[data-cancel]');
     const resetButton = event.target.closest('[data-reset-filters]');
     if (createButton) openCreateModal();
+    if (retryButton) initialize();
     if (joinButton) showJoinModal(joinButton.dataset.join);
     if (leaveButton) leaveLobby(leaveButton.dataset.leave);
-    if (cancelButton) cancelLobby(cancelButton.dataset.cancel);
+    if (closeButton) closeLobby(closeButton.dataset.cancel);
     if (resetButton) resetFilters();
   });
-
   $('#modal-backdrop').addEventListener('click', (event) => {
     if (event.target === $('#modal-backdrop') || event.target.closest('[data-close-modal]')) closeModal();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !$('#modal-backdrop').hidden) closeModal();
   });
-
   const mobileMenu = $('#mobile-menu-button');
   mobileMenu.addEventListener('click', () => {
     const nav = $('.main-nav');
@@ -513,22 +491,5 @@
     mobileMenu.setAttribute('aria-expanded', 'false');
   }));
 
-  // Keep multiple tabs in this browser in sync. This is not a shared online database.
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) {
-      state = readState();
-      render();
-    }
-    if (event.key === PROFILE_KEY) {
-      profile = readProfile();
-      updateProfileUI();
-      render();
-    }
-  });
-
-  // Refresh relative timestamps and expire old demo reservations.
-  window.setInterval(() => render(), 60000);
-
-  updateProfileUI();
-  render();
+  initialize();
 })();
