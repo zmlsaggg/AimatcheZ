@@ -11,6 +11,7 @@
   <title>AimatcheZ — Community Matchmaking</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
+  <script src="./config.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -32,7 +33,7 @@
     </nav>
 
     <div class="top-actions">
-      <div class="demo-indicator"><span class="pulse-dot"></span><span>DEMO MODE</span></div>
+      <div class="demo-indicator"><span class="pulse-dot"></span><span id="connection-state">API NOT SET</span></div>
       <button class="profile-button" id="profile-button" type="button">
         <span class="avatar avatar-small" id="profile-avatar">И</span>
         <span class="profile-name" id="profile-name">Игрок</span>
@@ -125,7 +126,7 @@
 
       <div class="match-layout">
         <div class="lobby-column">
-          <div class="lobby-list-heading"><span>ОТКРЫТЫЕ ЛОББИ <b id="visible-count">0</b></span><span class="refresh-label"><i></i> ОБНОВЛЯЕТСЯ В ЭТОМ БРАУЗЕРЕ</span></div>
+          <div class="lobby-list-heading"><span>ОТКРЫТЫЕ ЛОББИ <b id="visible-count">0</b></span><span class="refresh-label"><i></i> LIVE API SYNC</span></div>
           <div class="lobby-grid" id="lobby-grid" aria-live="polite">
             <div class="empty-state">
               <div class="empty-icon"><span></span><span></span><span></span><b>+</b></div>
@@ -220,7 +221,7 @@
         </div>
         <div class="form-error" id="create-error" role="alert" hidden></div>
         <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Опубликовать лобби <span>↗</span></button></div>
-        <p class="modal-disclaimer">Демо-режим: лобби сохраняется в этом браузере и пока не публикуется для других игроков.</p>
+        <p class="modal-disclaimer">Лобби будет опубликовано в общей базе и станет видно всем посетителям. Сервер не запускается автоматически: его предоставляет хост.</p>
       </form>
     </section>
 
@@ -243,7 +244,7 @@
         <div class="form-error" id="profile-error" role="alert" hidden></div>
         <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Сохранить <span>↗</span></button></div>
       </form>
-      <p class="modal-disclaimer">В этой демо-версии никнейм хранится только локально. Авторизация появится вместе с серверной частью.</p>
+      <p class="modal-disclaimer">Используется анонимная браузерная сессия. Для переноса профиля между устройствами позже можно добавить полноценную авторизацию.</p>
     </section>
   </div>
 
