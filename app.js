@@ -400,6 +400,11 @@
   }
 
   async function initialize(quiet = false) {
+    if (API_BASE && !reconnectTimer) {
+      reconnectTimer = window.setInterval(() => {
+        if (!state.online && document.visibilityState === 'visible') initialize(true);
+      }, 30000);
+    }
     setConnection('connecting');
     updateProfileUI();
     if (!API_BASE) {
@@ -432,11 +437,6 @@
       if (!state.online) return;
       if (pollTimer) window.clearInterval(pollTimer);
       pollTimer = window.setInterval(refreshLobbies, POLL_INTERVAL);
-      if (!reconnectTimer) {
-        reconnectTimer = window.setInterval(() => {
-          if (!state.online && document.visibilityState === 'visible') initialize(true);
-        }, 30000);
-      }
     } catch (error) {
       state.online = false;
       setConnection('offline');
