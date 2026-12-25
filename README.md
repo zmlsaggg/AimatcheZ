@@ -69,6 +69,15 @@ You need a Cloudflare account. D1 and Workers have a Free plan; Cloudflare curre
 
 7. Enable GitHub Pages in **Settings → Pages → Source → GitHub Actions**. The Pages workflow deploys the static frontend on pushes to `main`.
 
+### Optional: deploy the Worker from GitHub Actions
+
+After creating the D1 database and replacing its ID in `worker/wrangler.toml`, add these repository Actions secrets under **Settings → Secrets and variables → Actions**:
+
+- `CLOUDFLARE_API_TOKEN` — an API token with permission to edit Workers Scripts and D1 databases.
+- `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
+
+Then open **Actions → Deploy AimatcheZ API → Run workflow**. The workflow applies pending D1 migrations and deploys the Worker. Future changes under `worker/` trigger the same deployment automatically. The manual Wrangler commands above remain available as an alternative.
+
 ## Local development
 
 Run the static frontend using any local static server, for example:
