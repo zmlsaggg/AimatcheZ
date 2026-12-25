@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e0d">
+  <meta name="description" content="AimatcheZ — матчи сообщества CS2. Создавай лобби 1v1, 2v2 и 5v5, хости собственный сервер и находи соперников.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AimatcheZ — Community Matchmaking">
+  <meta property="og:description" content="Твои правила. Твой сервер. Твой матч.">
+  <title>AimatcheZ — Community Matchmaking</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="AimatcheZ — главная">
+      <span class="brand-mark"><span></span><span></span><span></span></span>
+      <span class="brand-word">AIMATCHE<span>Z</span></span>
+      <span class="brand-divider"></span>
+      <span class="brand-caption">MATCHMAKING</span>
+    </a>
+
+    <nav class="main-nav" aria-label="Основная навигация">
+      <a class="nav-link active" href="#matches">Лобби <span class="nav-dot"></span></a>
+      <a class="nav-link" href="#how-it-works">Как это работает</a>
+      <a class="nav-link" href="#rules">Правила</a>
+    </nav>
+
+    <div class="top-actions">
+      <div class="demo-indicator"><span class="pulse-dot"></span><span>DEMO MODE</span></div>
+      <button class="profile-button" id="profile-button" type="button">
+        <span class="avatar avatar-small" id="profile-avatar">И</span>
+        <span class="profile-name" id="profile-name">Игрок</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </button>
+    </div>
+
+    <button class="mobile-menu-button" id="mobile-menu-button" type="button" aria-label="Открыть меню" aria-expanded="false">
+      <span></span><span></span>
+    </button>
+  </header>
+
+  <main>
+    <section class="hero shell">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> COMMUNITY MATCHMAKING <span class="eyebrow-version">BETA / 01</span></div>
+        <h1>НЕ ЖДИ МАТЧ.<br><span>СОЗДАЙ ЕГО.</span></h1>
+        <p class="hero-description">Собирай соперников, хости собственный сервер и играй на своих условиях. Никаких случайных публичных серверов — только лобби от игроков.</p>
+        <div class="hero-actions">
+          <button class="button button-primary button-large" id="hero-create" type="button">
+            Создать лобби
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg>
+          </button>
+          <a class="button button-secondary button-large" href="#matches">Найти соперников <span class="button-arrow">↘</span></a>
+        </div>
+        <div class="hero-footnote"><span class="tiny-shield">◆</span> Ты контролируешь сервер. Ты задаёшь правила.</div>
+      </div>
+
+      <div class="hero-visual" aria-label="Схема распределения слотов сервера">
+        <div class="visual-topline"><span>HOST CAPACITY</span><span class="visual-live"><i></i> SLOT SYSTEM</span></div>
+        <div class="server-visual">
+          <div class="server-visual-head">
+            <div>
+              <span class="server-label">ОДИН СЕРВЕР</span>
+              <strong>10 <small>PLAYER SLOTS</small></strong>
+            </div>
+            <div class="server-emblem">AZ<span>↗</span></div>
+          </div>
+          <div class="slot-grid" aria-hidden="true">
+            <span class="slot filled"></span><span class="slot filled"></span><span class="slot filled"></span><span class="slot filled"></span><span class="slot filled"></span>
+            <span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span>
+          </div>
+          <div class="slot-legend"><span><i class="legend-filled"></i> Занято</span><span><i class="legend-free"></i> Свободно</span></div>
+          <div class="visual-divider"></div>
+          <div class="capacity-options">
+            <div><b>05</b><span>матчей 1v1</span></div>
+            <div><b>02</b><span>матча 2v2</span></div>
+            <div><b>01</b><span>матч 5v5</span></div>
+          </div>
+          <div class="visual-note">Распределение зависит от выбранного формата</div>
+        </div>
+        <div class="visual-stamp"><span>PLAY</span><b>YOUR</b><span>GAME</span><i>✳</i></div>
+        <div class="hero-visual-index">01 / 03</div>
+      </div>
+      <div class="hero-bottom-line"><span>OWN THE SERVER</span><span>FIND YOUR MATCH</span><span>PLAY YOUR WAY</span></div>
+    </section>
+
+    <section class="stats-strip shell" aria-label="Статистика лобби">
+      <div class="stat-item"><span class="stat-label">АКТИВНЫЕ ЛОББИ</span><strong id="stat-lobbies">0</strong><span class="stat-sub">созданы игроками</span></div>
+      <div class="stat-item"><span class="stat-label">ИГРОКИ В ОЧЕРЕДИ</span><strong id="stat-players">0</strong><span class="stat-sub">ищут соперников</span></div>
+      <div class="stat-item"><span class="stat-label">СЛОТ 5v5</span><strong id="stat-5v5">0<span class="stat-total">/1</span></strong><span class="stat-sub">глобальный лимит</span></div>
+      <div class="stat-status"><span class="status-orbit"><i></i></span><div><b>Система лобби активна</b><span>Ручное создание · Хостинг игроков</span></div></div>
+    </section>
+
+    <section class="match-section shell" id="matches">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> MATCH BROWSER / 001</div>
+          <h2>НАЙДИ СВОЙ <span>МАТЧ.</span></h2>
+          <p>Открытые лобби, созданные игроками сообщества.</p>
+        </div>
+        <button class="button button-primary create-inline" id="section-create" type="button">+ Создать лобби</button>
+      </div>
+
+      <div class="match-toolbar">
+        <div class="format-tabs" role="group" aria-label="Фильтр по формату">
+          <button class="format-tab active" data-filter="all" type="button">Все <span id="count-all">0</span></button>
+          <button class="format-tab" data-filter="1v1" type="button">1 <i>vs</i> 1 <span id="count-1v1">0</span></button>
+          <button class="format-tab" data-filter="2v2" type="button">2 <i>vs</i> 2 <span id="count-2v2">0</span></button>
+          <button class="format-tab" data-filter="5v5" type="button">5 <i>vs</i> 5 <span id="count-5v5">0</span></button>
+        </div>
+        <div class="toolbar-tools">
+          <label class="search-box">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.7" cy="8.7" r="5.8"/><path d="m13 13 4.2 4.2"/></svg>
+            <input id="lobby-search" type="search" placeholder="Поиск по карте или хосту" autocomplete="off">
+          </label>
+          <label class="sort-select"><span class="sr-only">Сортировка</span><select id="sort-select"><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option></select><span>⌄</span></label>
+        </div>
+      </div>
+
+      <div class="match-layout">
+        <div class="lobby-column">
+          <div class="lobby-list-heading"><span>ОТКРЫТЫЕ ЛОББИ <b id="visible-count">0</b></span><span class="refresh-label"><i></i> ОБНОВЛЯЕТСЯ В ЭТОМ БРАУЗЕРЕ</span></div>
+          <div class="lobby-grid" id="lobby-grid" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-icon"><span></span><span></span><span></span><b>+</b></div>
+              <div class="empty-kicker">NO MATCHES YET</div>
+              <h3>Здесь пока тихо.</h3>
+              <p>Создай первое лобби, укажи свой сервер и дождись соперников.</p>
+              <button class="button button-secondary" id="empty-create" type="button">Создать первое лобби <span>↗</span></button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="sidebar">
+          <div class="side-card global-card">
+            <div class="side-card-top"><span class="side-kicker">GLOBAL LIMIT</span><span class="limit-badge"><i></i> 1 SLOT</span></div>
+            <div class="global-title">5 <span>vs</span> 5</div>
+            <p>На всём сайте может существовать только одно активное лобби этого формата.</p>
+            <div class="global-track"><span id="global-track-fill"></span></div>
+            <div class="global-foot"><span>Занято</span><b id="global-state">0 / 1</b></div>
+          </div>
+
+          <div class="side-card rules-card" id="rules">
+            <div class="side-title"><span class="side-icon">⌁</span> ПРАВИЛА ХОСТИНГА</div>
+            <div class="rule-row"><span class="rule-number">01</span><div><b>Твой сервер — твоя ответственность</b><p>Создатель лобби предоставляет адрес игрового сервера.</p></div></div>
+            <div class="rule-row"><span class="rule-number">02</span><div><b>10 слотов на сервер</b><p>Несколько матчей могут использовать один сервер, пока хватает мест.</p></div></div>
+            <div class="rule-row"><span class="rule-number">03</span><div><b>Один глобальный 5v5</b><p>Второе лобби 5v5 не создаётся, пока первое активно.</p></div></div>
+          </div>
+
+          <div class="side-card capacity-card">
+            <div class="side-title"><span class="side-icon">◈</span> РАСПРЕДЕЛЕНИЕ СЛОТОВ</div>
+            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-orange"></i> 1v1</span><b>2 слота</b><span class="capacity-max">× 5 матчей</span></div>
+            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-lime"></i> 2v2</span><b>4 слота</b><span class="capacity-max">× 2 матча</span></div>
+            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-blue"></i> 5v5</span><b>10 слотов</b><span class="capacity-max">× 1 матч</span></div>
+            <div class="capacity-foot">Расчёт для одного сервера с лимитом в 10 игроков.</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="how-section shell" id="how-it-works">
+      <div class="how-heading">
+        <div class="eyebrow"><span class="eyebrow-line"></span> SIMPLE BY DESIGN</div>
+        <h2>ТРИ ШАГА. <span>ИГРА НАЧАЛАСЬ.</span></h2>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card"><div class="step-top"><span>01</span><span class="step-icon">＋</span></div><h3>Создай лобби</h3><p>Выбери формат, карту и регион. Укажи адрес своего сервера.</p><div class="step-line"></div></article>
+        <article class="step-card"><div class="step-top"><span>02</span><span class="step-icon">⌘</span></div><h3>Найди игроков</h3><p>Поделись лобби или дождись, пока другие игроки займут свободные места.</p><div class="step-line"></div></article>
+        <article class="step-card"><div class="step-top"><span>03</span><span class="step-icon">↗</span></div><h3>Запускай матч</h3><p>Когда состав собран, подключайтесь к серверу хоста и играйте.</p><div class="step-line"></div></article>
+      </div>
+    </section>
+
+    <section class="closing-banner shell">
+      <div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR SERVER. YOUR RULES.</div><h2>СОБЕРИ СВОИХ.</h2><p>Первое лобби отделяет тебя от следующего матча.</p></div>
+      <button class="button button-primary button-large" id="closing-create" type="button">Создать лобби <span class="button-arrow">↗</span></button>
+      <div class="closing-mark" aria-hidden="true">AZ</div>
+    </section>
+  </main>
+
+  <footer class="footer shell">
+    <a class="brand footer-brand" href="#"><span class="brand-mark"><span></span><span></span><span></span></span><span class="brand-word">AIMATCHE<span>Z</span></span></a>
+    <span>COMMUNITY MATCHMAKING · BETA</span>
+    <span>Сделано для тех, кто сам создаёт игру.</span>
+  </footer>
+
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <section class="modal" id="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title" hidden>
+      <div class="modal-head"><div><div class="eyebrow"><span class="eyebrow-line"></span> NEW MATCH / HOST SETUP</div><h2 id="create-title">СОЗДАТЬ <span>ЛОББИ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <form id="create-form">
+        <div class="form-section">
+          <div class="form-section-head"><span class="form-step">01</span><div><b>Выбери формат</b><small>Сколько игроков будет в матче?</small></div></div>
+          <div class="format-choice-grid">
+            <button class="format-choice selected" data-format="1v1" type="button"><span class="choice-number">01 / 01</span><b>1 <i>vs</i> 1</b><small>2 игрока · 2 слота</small><span class="choice-check">✓</span></button>
+            <button class="format-choice" data-format="2v2" type="button"><span class="choice-number">02 / 02</span><b>2 <i>vs</i> 2</b><small>4 игрока · 4 слота</small><span class="choice-check">✓</span></button>
+            <button class="format-choice format-choice-wide" data-format="5v5" type="button"><span class="choice-number">05 / 05</span><b>5 <i>vs</i> 5</b><small>10 игроков · 10 слотов</small><span class="choice-check">✓</span><em>GLOBAL LIMIT · 1</em></button>
+          </div>
+          <div class="format-warning" id="format-warning" hidden></div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-head"><span class="form-step">02</span><div><b>Настрой сервер</b><small>Ты выступаешь хостом и предоставляешь сервер.</small></div></div>
+          <div class="form-grid">
+            <label class="field field-full"><span>АДРЕС СЕРВЕРА <i>*</i></span><input id="server-address" name="serverAddress" placeholder="например 123.45.67.89:27015" autocomplete="off" required maxlength="253"><small>IP или домен с портом. Один сервер можно использовать для нескольких матчей.</small></label>
+            <label class="field"><span>КАРТА</span><select id="map-select" name="map"><option>Mirage</option><option>Dust II</option><option>Inferno</option><option>Ancient</option><option>Nuke</option><option>Anubis</option><option>Train</option><option>Ваша карта</option></select></label>
+            <label class="field"><span>РЕГИОН</span><select id="region-select" name="region"><option>EU North</option><option>EU West</option><option>EU East</option><option>Central Europe</option><option>RU</option><option>Other</option></select></label>
+            <label class="field field-full"><span>НАЗВАНИЕ ЛОББИ <small>НЕОБЯЗАТЕЛЬНО</small></span><input id="lobby-title" name="title" placeholder="Например: вечерний Mirage" maxlength="36"></label>
+          </div>
+        </div>
+
+        <div class="reservation-preview">
+          <div><span class="preview-kicker">SERVER RESERVATION</span><b id="reservation-format">1v1 <span>·</span> 2 слота</b></div>
+          <div class="reservation-slots" id="reservation-slots" aria-label="2 слота будут зарезервированы"><i class="reserved"></i><i class="reserved"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="reservation-note" id="reservation-note">Будет зарезервировано 2 из 10 слотов на этом сервере.</div>
+        </div>
+        <div class="form-error" id="create-error" role="alert" hidden></div>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Опубликовать лобби <span>↗</span></button></div>
+        <p class="modal-disclaimer">Демо-режим: лобби сохраняется в этом браузере и пока не публикуется для других игроков.</p>
+      </form>
+    </section>
+
+    <section class="modal modal-compact" id="join-modal" role="dialog" aria-modal="true" aria-labelledby="join-title" hidden>
+      <div class="modal-head"><div><div class="eyebrow"><span class="eyebrow-line"></span> JOIN MATCH / PLAYER</div><h2 id="join-title">ВОЙТИ В <span>ЛОББИ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <div id="join-summary" class="join-summary"></div>
+      <form id="join-form">
+        <div class="form-grid">
+          <label class="field field-full"><span>ТВОЯ КОМАНДА</span><select id="join-team"><option value="A">Команда A</option><option value="B">Команда B</option></select></label>
+        </div>
+        <div class="form-error" id="join-error" role="alert" hidden></div>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Назад</button><button class="button button-primary" type="submit">Занять слот <span>↗</span></button></div>
+      </form>
+    </section>
+
+    <section class="modal modal-compact" id="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title" hidden>
+      <div class="modal-head"><div><div class="eyebrow"><span class="eyebrow-line"></span> PLAYER IDENTITY</div><h2 id="profile-title">ТВОЙ <span>НИКНЕЙМ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <form id="profile-form">
+        <label class="field field-full"><span>ИГРОВОЙ НИКНЕЙМ</span><input id="nickname-input" maxlength="16" minlength="3" placeholder="От 3 до 16 символов" autocomplete="nickname" required></label>
+        <div class="form-error" id="profile-error" role="alert" hidden></div>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Сохранить <span>↗</span></button></div>
+      </form>
+      <p class="modal-disclaimer">В этой демо-версии никнейм хранится только локально. Авторизация появится вместе с серверной частью.</p>
+    </section>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript><div class="noscript">Для работы лобби включи JavaScript в браузере.</div></noscript>
+</body>
+</html>
