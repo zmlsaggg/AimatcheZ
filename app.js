@@ -20,6 +20,7 @@
   let currentJoinId = null;
   let capacityTimer = null;
   let pollTimer = null;
+  let reconnectTimer = null;
 
   async function api(path, options = {}) {
     if (!API_BASE) throw new Error('Backend ещё не подключён. Укажи адрес Cloudflare Worker в config.js.');
@@ -41,7 +42,10 @@
         state.online = false;
         setConnection('offline');
       }
-      throw new Error(payload.message || payload.error || 'Ошибка API (' + response.status + ').');
+      const apiError = new Error(payload.message || payload.error || 'Ошибка API (' + response.status + ').');
+      apiError.status = response.status;
+      apiError.code = payload.error;
+      throw apiError;
     }
     return payload;
   }
@@ -395,7 +399,7 @@
     }
   }
 
-  async function initialize() {
+  async function initialize(quiet = false) {
     setConnection('connecting');
     updateProfileUI();
     if (!API_BASE) {
@@ -409,7 +413,8 @@
         try {
           const result = await api('/api/session/me');
           state.session = result.user;
-        } catch {
+        } catch (error) {
+          if (error.status !== 401) throw error;
           localStorage.removeItem(TOKEN_KEY);
           token = null;
         }
@@ -427,11 +432,16 @@
       if (!state.online) return;
       if (pollTimer) window.clearInterval(pollTimer);
       pollTimer = window.setInterval(refreshLobbies, POLL_INTERVAL);
+      if (!reconnectTimer) {
+        reconnectTimer = window.setInterval(() => {
+          if (!state.online && document.visibilityState === 'visible') initialize(true);
+        }, 30000);
+      }
     } catch (error) {
       state.online = false;
       setConnection('offline');
       render();
-      toast('Не удалось подключить матчмейкинг: ' + error.message, 'error');
+      if (!quiet) toast('Не удалось подключить матчмейкинг: ' + error.message, 'error');
     }
   }
 
@@ -487,7 +497,9 @@
     if (event.key === 'Escape' && !$('#modal-backdrop').hidden) closeModal();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.online) refreshLobbies();
+    if (document.visibilityState !== 'visible') return;
+    if (state.online) refreshLobbies();
+    else if (API_BASE) initialize(true);
   });
 
   const mobileMenu = $('#mobile-menu-button');
