@@ -483,10 +483,12 @@
   $('#sort-select').addEventListener('change', render);
 
   $('#lobby-grid').addEventListener('click', (event) => {
+    const createButton = event.target.closest('#empty-create');
     const joinButton = event.target.closest('[data-join]');
     const leaveButton = event.target.closest('[data-leave]');
     const cancelButton = event.target.closest('[data-cancel]');
     const resetButton = event.target.closest('[data-reset-filters]');
+    if (createButton) openCreateModal();
     if (joinButton) showJoinModal(joinButton.dataset.join);
     if (leaveButton) leaveLobby(leaveButton.dataset.leave);
     if (cancelButton) cancelLobby(cancelButton.dataset.cancel);
