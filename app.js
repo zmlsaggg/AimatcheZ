@@ -3,7 +3,7 @@
 
   const TOKEN_KEY = 'aimatchez.session.token.v1';
   const API_BASE = String(window.AIMATCHEZ_API_URL || '').trim().replace(/\/+$/, '');
-  const POLL_INTERVAL = 5000;
+  const POLL_INTERVAL = 15000;
   const FORMATS = {
     '1v1': { players: 2, perTeam: 1, slots: 2 },
     '2v2': { players: 4, perTeam: 2, slots: 4 },
@@ -19,6 +19,7 @@
   let selectedFormat = '1v1';
   let currentJoinId = null;
   let capacityTimer = null;
+  let pollTimer = null;
 
   async function api(path, options = {}) {
     if (!API_BASE) throw new Error('Backend ещё не подключён. Укажи адрес Cloudflare Worker в config.js.');
@@ -379,7 +380,7 @@
   }
 
   async function refreshLobbies() {
-    if (!state.online) return;
+    if (!state.online || document.visibilityState === 'hidden') return;
     try {
       const result = await api('/api/lobbies');
       state.lobbies = Array.isArray(result.lobbies) ? result.lobbies : [];
@@ -424,7 +425,8 @@
       updateProfileUI();
       await refreshLobbies();
       if (!state.online) return;
-      window.setInterval(refreshLobbies, POLL_INTERVAL);
+      if (pollTimer) window.clearInterval(pollTimer);
+      pollTimer = window.setInterval(refreshLobbies, POLL_INTERVAL);
     } catch (error) {
       state.online = false;
       setConnection('offline');
@@ -484,6 +486,10 @@
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !$('#modal-backdrop').hidden) closeModal();
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.online) refreshLobbies();
+  });
+
   const mobileMenu = $('#mobile-menu-button');
   mobileMenu.addEventListener('click', () => {
     const nav = $('.main-nav');
