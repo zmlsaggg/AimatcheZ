@@ -13,7 +13,7 @@ The frontend is a static site hosted on GitHub Pages. The online matchmaking API
 - Create 1v1, 2v2, and 5v5 lobbies with map, region, title, and the host's server address.
 - Join a specific team, leave a lobby, and close a lobby as its host.
 - Anonymous browser sessions with a random bearer token. No passwords or external identity provider are required for the beta.
-- The frontend refreshes the shared lobby list every five seconds.
+- The frontend refreshes the shared lobby list every 15 seconds while the tab is visible, and immediately when a player returns to it.
 - Lobby reservations expire after six hours unless the host closes the lobby earlier.
 
 ### Capacity rules enforced by D1
@@ -44,7 +44,7 @@ You need a Cloudflare account. D1 and Workers have a Free plan; Cloudflare curre
 2. Create the shared database:
    ```bash
    cd worker
-   npx wrangler@4 d1 create aimatchez-db
+   npx wrangler@4 d1 create aimatchez-db --location weur
    ```
    Wrangler returns a database ID. Put that exact value into `worker/wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
 
