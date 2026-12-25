@@ -91,20 +91,24 @@ function serverAddress(value) {
   } else if (host.includes(":")) {
     throw new ApiError(400, "INVALID_SERVER_ADDRESS", "IPv6-адрес укажи в квадратных скобках: [2001:db8::1]:27015.");
   } else {
+    host = host.replace(/\.$/, "");
     const octets = host.split(".");
     const isIpv4 = octets.length === 4 && octets.every((part) => /^\d{1,3}$/.test(part));
     if (isIpv4) {
       if (!octets.every((part) => Number(part) >= 0 && Number(part) <= 255)) {
         throw new ApiError(400, "INVALID_SERVER_ADDRESS", "Некорректный IPv4-адрес.");
       }
+      host = octets.map((part) => String(Number(part))).join(".");
     } else {
       if (host.length > 253 || !host.includes(".") || !host.split(".").every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))) {
         throw new ApiError(400, "INVALID_SERVER_ADDRESS", "Некорректный домен сервера.");
       }
+      host = host.toLowerCase();
     }
   }
 
-  const display = (match[1].startsWith("[") ? match[1].toLowerCase() : host.toLowerCase()) + ":" + port;
+  const normalizedHost = match[1].startsWith("[") ? "[" + host.toLowerCase() + "]" : host.toLowerCase();
+  const display = normalizedHost + ":" + port;
   return { display, key: display.toLowerCase() };
 }
 
@@ -234,6 +238,7 @@ async function joinLobby(request, env, session, id) {
 }
 
 async function leaveLobby(env, session, id) {
+  await expireLobbies(env);
   const lobby = await env.DB.prepare(
     "SELECT host_id AS hostId FROM lobbies WHERE id = ? AND " + ACTIVE
   ).bind(id).first();
@@ -247,6 +252,7 @@ async function leaveLobby(env, session, id) {
 }
 
 async function closeLobby(env, session, id) {
+  await expireLobbies(env);
   const existing = await env.DB.prepare(
     "SELECT host_id AS hostId FROM lobbies WHERE id = ? AND " + ACTIVE
   ).bind(id).first();
@@ -291,6 +297,7 @@ async function handle(request, env) {
   const method = request.method.toUpperCase();
 
   if (path === "/api/health" && method === "GET") {
+    await expireLobbies(env);
     const row = await env.DB.prepare("SELECT COUNT(*) AS amount FROM lobbies WHERE " + ACTIVE).first();
     return json({ ok: true, service: "aimatcheZ-api", mode: "online", activeLobbies: Number(row?.amount || 0) });
   }
