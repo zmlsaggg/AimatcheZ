@@ -92,7 +92,7 @@
 
     <section class="stats-strip shell" aria-label="Статистика лобби">
       <div class="stat-item"><span class="stat-label">АКТИВНЫЕ ЛОББИ</span><strong id="stat-lobbies">0</strong><span class="stat-sub">созданы игроками</span></div>
-      <div class="stat-item"><span class="stat-label">ИГРОКИ В ОЧЕРЕДИ</span><strong id="stat-players">0</strong><span class="stat-sub">ищут соперников</span></div>
+      <div class="stat-item"><span class="stat-label">ИГРОКИ В ЛОББИ</span><strong id="stat-players">0</strong><span class="stat-sub">уже присоединились</span></div>
       <div class="stat-item"><span class="stat-label">СЛОТ 5v5</span><strong id="stat-5v5">0<span class="stat-total">/1</span></strong><span class="stat-sub">глобальный лимит</span></div>
       <div class="stat-status"><span class="status-orbit"><i></i></span><div><b>Система лобби активна</b><span>Ручное создание · Хостинг игроков</span></div></div>
     </section>
@@ -141,7 +141,7 @@
           <div class="side-card global-card">
             <div class="side-card-top"><span class="side-kicker">GLOBAL LIMIT</span><span class="limit-badge"><i></i> 1 SLOT</span></div>
             <div class="global-title">5 <span>vs</span> 5</div>
-            <p>На всём сайте может существовать только одно активное лобби этого формата.</p>
+            <p>В рабочей версии на всём сайте будет одно активное лобби этого формата. В демо лимит проверяется только в этом браузере.</p>
             <div class="global-track"><span id="global-track-fill"></span></div>
             <div class="global-foot"><span>Занято</span><b id="global-state">0 / 1</b></div>
           </div>
@@ -150,7 +150,7 @@
             <div class="side-title"><span class="side-icon">⌁</span> ПРАВИЛА ХОСТИНГА</div>
             <div class="rule-row"><span class="rule-number">01</span><div><b>Твой сервер — твоя ответственность</b><p>Создатель лобби предоставляет адрес игрового сервера.</p></div></div>
             <div class="rule-row"><span class="rule-number">02</span><div><b>10 слотов на сервер</b><p>Несколько матчей могут использовать один сервер, пока хватает мест.</p></div></div>
-            <div class="rule-row"><span class="rule-number">03</span><div><b>Один глобальный 5v5</b><p>Второе лобби 5v5 не создаётся, пока первое активно.</p></div></div>
+            <div class="rule-row"><span class="rule-number">03</span><div><b>Один глобальный 5v5</b><p>Серверная база должна блокировать второе лобби, пока первое активно. В демо лимит локальный.</p></div></div>
           </div>
 
           <div class="side-card capacity-card">
