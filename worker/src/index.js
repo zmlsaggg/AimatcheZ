@@ -224,6 +224,7 @@ async function createSession(request, env) {
 }
 
 async function joinLobby(request, env, session, id) {
+  if (!session.steamId) throw new ApiError(403, "STEAM_REQUIRED", "Для рейтингового матча сначала войди через Steam.");
   const body = await readJson(request);
   const team = body.team === "B" ? "B" : body.team === "A" ? "A" : null;
   if (!team) throw new ApiError(400, "INVALID_TEAM", "Выбери команду A или B.");
@@ -318,9 +319,10 @@ async function expireServerNodes(env) {
 
 async function serverPoolSummary(env) {
   await expireServerNodes(env);
+  const now = Date.now();
   const result = await env.DB.prepare(
-    "SELECT region, COUNT(*) AS amount, SUM(max_players - current_players) AS freeSlots FROM game_servers WHERE status = 'online' AND last_heartbeat_at > ? GROUP BY region ORDER BY region"
-  ).bind(Date.now() - SERVER_HEARTBEAT_TTL).all();
+    "SELECT g.region, COUNT(g.id) AS amount, SUM(MAX(0, g.max_players - MAX(g.current_players, COALESCE(r.reserved_slots, 0)))) AS freeSlots FROM game_servers g LEFT JOIN (SELECT server_node_id, SUM(reserved_slots) AS reserved_slots FROM lobbies WHERE " + ACTIVE + " AND expires_at > ? AND server_node_id IS NOT NULL GROUP BY server_node_id) r ON r.server_node_id = g.id WHERE g.status = 'online' AND g.last_heartbeat_at > ? GROUP BY g.region ORDER BY g.region"
+  ).bind(now, now - SERVER_HEARTBEAT_TTL).all();
   const regions = result.results || [];
   return json({
     online: regions.reduce((sum, item) => sum + Number(item.amount || 0), 0),
@@ -425,6 +427,7 @@ async function availableServerNodes(env, region, map, requiredSlots) {
 }
 
 async function createLobby(request, env, session) {
+  if (!session.steamId) throw new ApiError(403, "STEAM_REQUIRED", "Для рейтингового матча сначала войди через Steam.");
   const body = await readJson(request);
   const format = String(body.format || "");
   const spec = FORMATS[format];
