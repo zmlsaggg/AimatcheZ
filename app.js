@@ -86,6 +86,8 @@
 
   function updateProfileUI() {
     const user = state.session;
+    window.AIMATCHEZ_SESSION_READY = Boolean(user);
+    if (user) window.dispatchEvent(new Event("aimatcheZ:session-ready"));
     const nickname = user?.nickname || 'Нет профиля';
     $('#profile-name').textContent = nickname;
     const avatar = $('#profile-avatar');
@@ -746,7 +748,7 @@
     render();
   }
 
-  $('#hero-create').addEventListener('click', openCreateModal);
+  $('#hero-create')?.addEventListener('click', openCreateModal);
   $('#section-create').addEventListener('click', openCreateModal);
   $('#closing-create').addEventListener('click', openCreateModal);
   $('#create-form').addEventListener('submit', createLobby);
