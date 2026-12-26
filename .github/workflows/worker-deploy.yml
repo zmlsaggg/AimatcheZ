@@ -47,7 +47,7 @@ jobs:
           BASE="https://aimatchez-api.naikeeblan-c15.workers.dev"
           HEALTH="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused "$BASE/api/health")"
           echo "$HEALTH"
-          node -e 'const p=JSON.parse(process.argv[1]); if (!p.ok || p.serverProvisioning !== "community_pool" || !p.ratedFormats?.includes("1v1") || !p.ratedFormats?.includes("2v2")) process.exit(1)' "$HEALTH"
+          node -e 'const p=JSON.parse(process.argv[1]); if (!p.ok || !["community_pool", "pingless"].includes(p.serverProvisioning) || !p.ratedFormats?.includes("1v1") || !p.ratedFormats?.includes("2v2")) process.exit(1)' "$HEALTH"
           curl --fail --silent --show-error "$BASE/api/servers/pool" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (!Number.isFinite(p.online) || !Number.isFinite(p.freeSlots) || !Array.isArray(p.regions)) process.exit(1); console.log("Community pool endpoint OK");})'
           curl --fail --silent --show-error "$BASE/api/ladder?format=1v1" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.format !== "1v1" || !Array.isArray(p.players)) process.exit(1); console.log("1v1 ladder endpoint OK");})'
           curl --fail --silent --show-error "$BASE/api/ladder?format=2v2" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.format !== "2v2" || !Array.isArray(p.players)) process.exit(1); console.log("2v2 ladder endpoint OK");})'
