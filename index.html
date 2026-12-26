@@ -33,7 +33,6 @@
     </nav>
 
     <div class="top-actions">
-      <div class="demo-indicator"><span class="pulse-dot"></span><span id="connection-state">API NOT SET</span></div>
       <button class="profile-button" id="profile-button" type="button">
         <span class="avatar avatar-small" id="profile-avatar">И</span>
         <span class="profile-name" id="profile-name">Игрок</span>
@@ -49,9 +48,8 @@
   <main>
     <section class="hero shell">
       <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-line"></span> COMMUNITY MATCHMAKING <span class="eyebrow-version">BETA / 01</span></div>
         <h1>НЕ ЖДИ МАТЧ.<br><span>СОЗДАЙ ЕГО.</span></h1>
-        <p class="hero-description">Собирай соперников, хости собственный сервер и играй на своих условиях. Никаких случайных публичных серверов — только лобби от игроков.</p>
+        <p class="hero-description">Создавай лобби на своём сервере и находи игроков для матча.</p>
         <div class="hero-actions">
           <button class="button button-primary button-large" id="hero-create" type="button">
             Создать лобби
@@ -59,15 +57,12 @@
           </button>
           <a class="button button-secondary button-large" href="#matches">Найти соперников <span class="button-arrow">↘</span></a>
         </div>
-        <div class="hero-footnote"><span class="tiny-shield">◆</span> Ты контролируешь сервер. Ты задаёшь правила.</div>
       </div>
 
       <div class="hero-visual" aria-label="Схема распределения слотов сервера">
-        <div class="visual-topline"><span>HOST CAPACITY</span><span class="visual-live"><i></i> SLOT SYSTEM</span></div>
         <div class="server-visual">
           <div class="server-visual-head">
             <div>
-              <span class="server-label">ОДИН СЕРВЕР</span>
               <strong>10 <small>PLAYER SLOTS</small></strong>
             </div>
             <div class="server-emblem">AZ<span>↗</span></div>
@@ -83,12 +78,10 @@
             <div><b>02</b><span>матча 2v2</span></div>
             <div><b>01</b><span>матч 5v5</span></div>
           </div>
-          <div class="visual-note">Распределение зависит от выбранного формата</div>
         </div>
         <div class="visual-stamp"><span>PLAY</span><b>YOUR</b><span>GAME</span><i>✳</i></div>
         <div class="hero-visual-index">01 / 03</div>
       </div>
-      <div class="hero-bottom-line"><span>OWN THE SERVER</span><span>FIND YOUR MATCH</span><span>PLAY YOUR WAY</span></div>
     </section>
 
     <section class="stats-strip shell" aria-label="Статистика лобби">
@@ -101,9 +94,7 @@
     <section class="match-section shell" id="matches">
       <div class="section-heading">
         <div>
-          <div class="eyebrow"><span class="eyebrow-line"></span> MATCH BROWSER / 001</div>
           <h2>НАЙДИ СВОЙ <span>МАТЧ.</span></h2>
-          <p>Открытые лобби, созданные игроками сообщества.</p>
         </div>
         <button class="button button-primary create-inline" id="section-create" type="button">+ Создать лобби</button>
       </div>
@@ -142,7 +133,7 @@
           <div class="side-card global-card">
             <div class="side-card-top"><span class="side-kicker">GLOBAL LIMIT</span><span class="limit-badge"><i></i> 1 SLOT</span></div>
             <div class="global-title">5 <span>vs</span> 5</div>
-            <p>В рабочей версии на всём сайте будет одно активное лобби этого формата. В демо лимит проверяется только в этом браузере.</p>
+            <p>На всём сайте может быть только одно активное лобби этого формата.</p>
             <div class="global-track"><span id="global-track-fill"></span></div>
             <div class="global-foot"><span>Занято</span><b id="global-state">0 / 1</b></div>
           </div>
@@ -151,7 +142,7 @@
             <div class="side-title"><span class="side-icon">⌁</span> ПРАВИЛА ХОСТИНГА</div>
             <div class="rule-row"><span class="rule-number">01</span><div><b>Твой сервер — твоя ответственность</b><p>Создатель лобби предоставляет адрес игрового сервера.</p></div></div>
             <div class="rule-row"><span class="rule-number">02</span><div><b>10 слотов на сервер</b><p>Несколько матчей могут использовать один сервер, пока хватает мест.</p></div></div>
-            <div class="rule-row"><span class="rule-number">03</span><div><b>Один глобальный 5v5</b><p>Серверная база должна блокировать второе лобби, пока первое активно. В демо лимит локальный.</p></div></div>
+            <div class="rule-row"><span class="rule-number">03</span><div><b>Один глобальный 5v5</b><p>Второе лобби нельзя создать, пока первое активно.</p></div></div>
           </div>
 
           <div class="side-card capacity-card">
@@ -167,7 +158,6 @@
 
     <section class="how-section shell" id="how-it-works">
       <div class="how-heading">
-        <div class="eyebrow"><span class="eyebrow-line"></span> SIMPLE BY DESIGN</div>
         <h2>ТРИ ШАГА. <span>ИГРА НАЧАЛАСЬ.</span></h2>
       </div>
       <div class="steps-grid">
@@ -186,8 +176,6 @@
 
   <footer class="footer shell">
     <a class="brand footer-brand" href="#"><span class="brand-mark"><span></span><span></span><span></span></span><span class="brand-word">AIMATCHE<span>Z</span></span></a>
-    <span>COMMUNITY MATCHMAKING · BETA</span>
-    <span>Сделано для тех, кто сам создаёт игру.</span>
   </footer>
 
   <div class="modal-backdrop" id="modal-backdrop" hidden>
