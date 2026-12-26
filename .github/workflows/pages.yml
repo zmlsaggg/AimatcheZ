@@ -31,6 +31,7 @@ jobs:
       - name: Validate JavaScript syntax
         run: |
           node --check app.js
+          node --check games.js
           node --check server-agent/agent.mjs
 
       - name: Build optimized CS2 map screenshots (retry transient downloads)
