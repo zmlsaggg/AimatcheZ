@@ -35,7 +35,9 @@ jobs:
           node-version: 22
 
       - name: Check Worker JavaScript syntax
-        run: node --check src/index.js
+        run: |
+          node --check src/index.js
+          node --check src/game-lobbies.js
 
       - name: Apply D1 migrations
         run: npx --yes wrangler@4 d1 migrations apply aimatchez-db --remote
@@ -54,7 +56,18 @@ jobs:
           curl --fail --silent --show-error "$BASE/api/servers/pool" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (!Number.isFinite(p.online) || !Number.isFinite(p.freeSlots) || !Array.isArray(p.regions)) process.exit(1); console.log("Community pool endpoint OK");})'
           curl --fail --silent --show-error "$BASE/api/ladder?format=1v1" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.format !== "1v1" || !Array.isArray(p.players)) process.exit(1); console.log("1v1 ladder endpoint OK");})'
           curl --fail --silent --show-error "$BASE/api/ladder?format=2v2" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.format !== "2v2" || !Array.isArray(p.players)) process.exit(1); console.log("2v2 ladder endpoint OK");})'
+          curl --fail --silent --show-error "$BASE/api/game-catalog" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); const ids=(p.games||[]).map(g=>g.id); for (const id of ["standoff2","mlbb","brawlstars","cs16","cs2"]) if (!ids.includes(id)) process.exit(1); console.log("Multi-game catalog OK");})'
+          curl --fail --silent --show-error "$BASE/api/game-lobbies" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (!Array.isArray(p.lobbies)) process.exit(1); console.log("Multi-game lobby list OK");})'
           SESSION_JSON="$(curl --fail --silent --show-error -X POST -H "content-type: application/json" -d '{}' "$BASE/api/session")"
           SESSION_TOKEN="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).token)' "$SESSION_JSON")"
+          GAME_SESSION_B_JSON="$(curl --fail --silent --show-error -X POST -H "content-type: application/json" -d '{}' "$BASE/api/session")"
+          GAME_SESSION_B_TOKEN="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).token)' "$GAME_SESSION_B_JSON")"
+          GAME_LOBBY_JSON="$(curl --fail --silent --show-error -X POST -H "content-type: application/json" -H "authorization: Bearer $SESSION_TOKEN" -d '{"gameId":"standoff2","format":"1v1","title":"Actions smoke"}' "$BASE/api/game-lobbies")"
+          GAME_LOBBY_ID="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).lobby.id)' "$GAME_LOBBY_JSON")"
+          curl --fail --silent --show-error -X POST -H "content-type: application/json" -H "authorization: Bearer $GAME_SESSION_B_TOKEN" -d '{"team":"B"}' "$BASE/api/game-lobbies/$GAME_LOBBY_ID/join" >/dev/null
+          curl --fail --silent --show-error -X POST -H "content-type: application/json" -H "authorization: Bearer $SESSION_TOKEN" -d '{"code":"ACTIONS-SMOKE","note":"Worker deployment smoke test"}' "$BASE/api/game-lobbies/$GAME_LOBBY_ID/room" >/dev/null
+          curl --fail --silent --show-error -X POST -H "content-type: application/json" -H "authorization: Bearer $SESSION_TOKEN" -d '{"winnerTeam":"A"}' "$BASE/api/game-lobbies/$GAME_LOBBY_ID/result" >/dev/null
+          curl --fail --silent --show-error -X POST -H "content-type: application/json" -H "authorization: Bearer $GAME_SESSION_B_TOKEN" -d '{"winnerTeam":"A"}' "$BASE/api/game-lobbies/$GAME_LOBBY_ID/result" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.status !== "confirmed" || !p.ratingApplied) process.exit(1); console.log("Multi-game match, private room, and Elo settlement OK");})'
+          curl --fail --silent --show-error "$BASE/api/game-ladder?game=standoff2&format=1v1" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.game !== "standoff2" || p.format !== "1v1" || !Array.isArray(p.players) || p.players.length < 2) process.exit(1); console.log("Per-game leaderboard OK");})'
           curl --fail --silent --show-error -H "authorization: Bearer $SESSION_TOKEN" "$BASE/api/servers/mine" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (!Array.isArray(p.servers)) process.exit(1); console.log("Authenticated server registry endpoint OK");})'
           curl --fail --silent --show-error -X POST -H "content-type: application/json" -H "authorization: Bearer $SESSION_TOKEN" -d '{}' "$BASE/api/auth/steam/start" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (!p.url || !p.url.startsWith("https://steamcommunity.com/openid/login?")) process.exit(1); console.log("Keyless Steam OpenID start OK");})'
