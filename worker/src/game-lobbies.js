@@ -338,6 +338,9 @@ async function submitGameResult(request, env, session, id) {
     ).bind(id).run();
     return gameJson({ status: "disputed", votes: totalVotes, required: lobby.playerLimit }, 409);
   }
+  await env.DB.prepare(
+    "UPDATE game_lobby_results SET status = 'pending' WHERE lobby_id = ? AND status = 'disputed'"
+  ).bind(id).run();
   if (totalVotes < lobby.playerLimit) {
     return gameJson({ status: "pending", votes: totalVotes, required: lobby.playerLimit });
   }
