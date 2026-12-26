@@ -223,34 +223,6 @@ async function createSession(request, env) {
   return json({ token, user: { id, nickname, steamId: null, avatarUrl: null, profileUrl: null, supporterSince: null, rating1v1: 1000, wins1v1: 0, losses1v1: 0, rating2v2: 1000, wins2v2: 0, losses2v2: 0 }, expiresAt: now + SESSION_TTL }, 201);
 }
 
-async function createLobby(request, env, session) {
-  const body = await readJson(request);
-  const format = String(body.format || "");
-  const spec = FORMATS[format];
-  if (!spec) throw new ApiError(400, "INVALID_FORMAT", "Допустимые форматы: 1v1, 2v2 и 5v5.");
-  const address = serverAddress(body.serverAddress);
-  const map = MAPS.includes(body.map) ? body.map : "Mirage";
-  const region = body.region === "AUTO" ? inferredRegion(request) : REGIONS.includes(body.region) ? body.region : inferredRegion(request);
-  const title = String(body.title || "").trim().slice(0, 36);
-  const id = randomId();
-  const now = Date.now();
-  const expiresAt = now + LOBBY_TTL;
-  await expireLobbies(env);
-  try {
-    await env.DB.batch([
-      env.DB.prepare(
-        "INSERT INTO lobbies (id, format, title, map, region, server_address, server_key, host_id, host_name, reserved_slots, player_limit, team_size, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)"
-      ).bind(id, format, title, map, region, address.display, address.key, session.id, session.nickname, spec.slots, spec.players, spec.teamSize, now, expiresAt),
-      env.DB.prepare(
-        "INSERT INTO lobby_players (lobby_id, player_id, nickname, team, joined_at) VALUES (?, ?, ?, 'A', ?)"
-      ).bind(id, session.id, session.nickname, now)
-    ]);
-  } catch (error) {
-    throw databaseError(error);
-  }
-  return json({ lobby: await lobbyById(env, id) }, 201);
-}
-
 async function joinLobby(request, env, session, id) {
   const body = await readJson(request);
   const team = body.team === "B" ? "B" : body.team === "A" ? "A" : null;
