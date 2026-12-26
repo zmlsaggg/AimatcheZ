@@ -1,0 +1,42 @@
+name: Validate AimatcheZ multi-game changes
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    paths:
+      - "app.js"
+      - "games.js"
+      - "worker/**"
+      - "server-agent/**"
+      - "tests/**"
+      - ".github/workflows/test-multigame.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check games.js
+          node --check worker/src/index.js
+          node --check worker/src/game-lobbies.js
+          node --check server-agent/agent.mjs
+
+      - name: Test D1 multi-game migration and triggers
+        run: python -m unittest discover -s tests -p "test_*.py" -v
