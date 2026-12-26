@@ -664,6 +664,10 @@ async function createPinglessLobby(request, env, session, format, spec, map, reg
       ).bind(id, session.id, session.nickname, now)
     ]);
   } catch (error) {
+    const message = String(error?.message || error);
+    if (message.includes("idx_one_active_pingless_lobby")) {
+      throw new ApiError(409, "PINGLESS_SERVER_BUSY", "Бесплатный CS2-сервер уже зарезервирован другим лобби.");
+    }
     throw databaseError(error);
   }
 
