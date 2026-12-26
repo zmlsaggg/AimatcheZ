@@ -120,9 +120,28 @@ function gameAddress(value) {
     throw new GameRouteError(400, "INVALID_SERVER_ADDRESS", "Порт должен быть от 1 до 65535.");
   }
   const host = match[1];
-  if (!host.startsWith("[") && (host.length > 253 || host.startsWith(".") || host.endsWith(".") ||
-      !host.split(".").every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part)))) {
-    throw new GameRouteError(400, "INVALID_SERVER_ADDRESS", "Некорректный IP или домен.");
+  if (!host.startsWith("[")) {
+    const labels = host.split(".");
+    const isIpv4 = labels.length === 4 && labels.every((part) => /^\\d{1,3}$/.test(part));
+    if (isIpv4) {
+      const octets = labels.map(Number);
+      if (octets.some((part) => part < 0 || part > 255) ||
+          octets[0] === 0 || octets[0] === 10 || octets[0] === 127 ||
+          octets[0] >= 224 || (octets[0] === 169 && octets[1] === 254) ||
+          (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+          (octets[0] === 192 && octets[1] === 168)) {
+        throw new GameRouteError(400, "INVALID_SERVER_ADDRESS", "Укажи публичный IPv4-адрес, доступный обоим игрокам.");
+      }
+    } else if (host.length > 253 || host.startsWith(".") || host.endsWith(".") ||
+        !labels.every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))) {
+      throw new GameRouteError(400, "INVALID_SERVER_ADDRESS", "Некорректный публичный IP или домен.");
+    }
+  } else {
+    const ipv6 = host.slice(1, -1).toLowerCase();
+    if (ipv6 === "::1" || ipv6 === "::" || ipv6.startsWith("fc") ||
+        ipv6.startsWith("fd") || ipv6.startsWith("fe80:")) {
+      throw new GameRouteError(400, "INVALID_SERVER_ADDRESS", "Укажи публичный IPv6-адрес, доступный обоим игрокам.");
+    }
   }
   return host.toLowerCase() + ":" + port;
 }
