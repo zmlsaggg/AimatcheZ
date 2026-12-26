@@ -268,7 +268,7 @@
     $('#server-address').required = manual;
     $('#server-address').disabled = !manual;
     $('#publish-lobby').disabled = !manual;
-    $('[data-server-mode]').forEach((button) => {
+    $$('[data-server-mode]').forEach((button) => {
       const active = button.dataset.serverMode === mode;
       button.classList.toggle('selected', active);
       button.setAttribute('aria-pressed', String(active));
@@ -282,7 +282,7 @@
 
   function chooseMap(map) {
     $('#map-select').value = map;
-    $('#map-picker [data-map]').forEach((button) => {
+    $$('#map-picker [data-map]').forEach((button) => {
       const active = button.dataset.map === map;
       button.classList.toggle('selected', active);
       button.setAttribute('aria-pressed', String(active));
@@ -293,7 +293,7 @@
 
   function chooseRegion(region) {
     $('#region-select').value = region;
-    $('#region-picker [data-region]').forEach((button) => {
+    $$('#region-picker [data-region]').forEach((button) => {
       const active = button.dataset.region === region;
       button.classList.toggle('selected', active);
       button.setAttribute('aria-pressed', String(active));
@@ -305,7 +305,7 @@
     $('#server-address').value = '';
     $('#lobby-title').value = '';
     selectedFormat = '1v1';
-    $('.format-choice').forEach((button) => button.classList.toggle('selected', button.dataset.format === selectedFormat));
+    $$('.format-choice').forEach((button) => button.classList.toggle('selected', button.dataset.format === selectedFormat));
     chooseMap('Mirage');
     chooseRegion('AUTO');
     selectServerMode('auto');
@@ -511,7 +511,7 @@
   }
 
   function updateSupportAmount() {
-    $('[data-support-amount]').forEach((button) => {
+    $$('[data-support-amount]').forEach((button) => {
       button.classList.toggle('selected', Number(button.dataset.supportAmount) === state.supportAmount);
     });
     const button = $('#supporter-pay');
@@ -679,13 +679,13 @@
   $('#profile-steam-login')?.addEventListener('click', startSteamLogin);
   $('#supporter-open')?.addEventListener('click', openSupporterModal);
   $('#supporter-pay')?.addEventListener('click', createSupporterInvoice);
-  $('[data-support-amount]').forEach((button) => button.addEventListener('click', () => {
+  $$('[data-support-amount]').forEach((button) => button.addEventListener('click', () => {
     state.supportAmount = Number(button.dataset.supportAmount);
     updateSupportAmount();
   }));
-  $('[data-server-mode]').forEach((button) => button.addEventListener('click', () => selectServerMode(button.dataset.serverMode)));
-  $('#map-picker [data-map]').forEach((button) => button.addEventListener('click', () => chooseMap(button.dataset.map)));
-  $('#region-picker [data-region]').forEach((button) => button.addEventListener('click', () => chooseRegion(button.dataset.region)));
+  $$('[data-server-mode]').forEach((button) => button.addEventListener('click', () => selectServerMode(button.dataset.serverMode)));
+  $$('#map-picker [data-map]').forEach((button) => button.addEventListener('click', () => chooseMap(button.dataset.map)));
+  $$('#region-picker [data-region]').forEach((button) => button.addEventListener('click', () => chooseRegion(button.dataset.region)));
   window.addEventListener('focus', refreshProfile);
 
   consumeSteamRedirect();
