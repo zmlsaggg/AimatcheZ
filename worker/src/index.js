@@ -303,6 +303,7 @@ async function serverCapacity(request, env) {
 }
 
 async function steamAuthStart(env, request, session) {
+  if (!env.STEAM_API_KEY) throw new ApiError(503, "STEAM_NOT_CONFIGURED", "Добавь STEAM_API_KEY в секреты Cloudflare Worker, чтобы включить вход и аватарки Steam.");
   const state = randomToken();
   const stateHash = await sha256(state);
   const now = Date.now();
@@ -344,10 +345,12 @@ async function steamAuthCallback(request, env) {
     const identity = url.searchParams.get("openid.identity") || "";
     const endpoint = url.searchParams.get("openid.op_endpoint") || "";
     const returnTo = url.searchParams.get("openid.return_to") || "";
+    const openidMode = url.searchParams.get("openid.mode") || "";
+    const openidNamespace = url.searchParams.get("openid.ns") || "";
     const expectedReturnTo = new URL("/api/auth/steam/callback", request.url);
     expectedReturnTo.searchParams.set("state", state);
     const steamMatch = claimedId.match(/^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/);
-    if (!steamMatch || identity !== claimedId || endpoint.replace(/\/$/, "") !== STEAM_OPENID_URL.replace(/\/$/, "") || returnTo !== expectedReturnTo.href) {
+    if (openidMode !== "id_res" || openidNamespace !== "http://specs.openid.net/auth/2.0" || !steamMatch || identity !== claimedId || endpoint.replace(/\/$/, "") !== STEAM_OPENID_URL.replace(/\/$/, "") || returnTo !== expectedReturnTo.href) {
       return fail("Steam вернул некорректные данные авторизации.");
     }
 
