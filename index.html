@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./config.js" defer></script>
   <script src="./app.js" defer></script>
+  <script src="./games.js" defer></script>
 </head>
 <body>
   <div class="ambient ambient-one" aria-hidden="true"></div>
@@ -27,7 +28,7 @@
     </a>
 
     <nav class="main-nav" aria-label="Основная навигация">
-      <a class="nav-link active" href="#matches">Матчи <span class="nav-dot"></span></a>
+      <a class="nav-link active" href="#games">Дисциплины <span class="nav-dot"></span></a>
       <a class="nav-link" href="#ladder">Рейтинг</a>
     </nav>
 
@@ -52,13 +53,13 @@
     <section class="hero shell">
       <div class="hero-copy">
         <h1>НЕ ЖДИ МАТЧ.<br><span>СОЗДАЙ ЕГО.</span></h1>
-        <p class="hero-description">Создавай матчи и собирай игроков.</p>
+        <p class="hero-description">Один матчмейкинг для PC и мобильных игр. Создавай комнаты, собирай составы и играй со своими.</p>
         <div class="hero-actions">
           <button class="button button-primary button-large" id="hero-create" type="button">
             Создать лобби
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg>
           </button>
-          <a class="button button-secondary button-large" href="#matches">Найти соперников <span class="button-arrow">↘</span></a>
+          <a class="button button-secondary button-large" href="#games">Выбрать игру <span class="button-arrow">↘</span></a>
         </div>
       </div>
 
@@ -83,6 +84,66 @@
         </div>
         <div class="visual-stamp"><span>PLAY</span><b>YOUR</b><span>GAME</span><i>✳</i></div>
         <div class="hero-visual-index">01 / 03</div>
+      </div>
+    </section>
+
+    <section class="games-section shell" id="games">
+      <div class="games-heading">
+        <div>
+          <span class="games-eyebrow">ONE MATCHMAKING · MULTIPLE GAMES</span>
+          <h2>ВЫБЕРИ <span>ДИСЦИПЛИНУ.</span></h2>
+          <p>Лобби, составы, приглашения и отдельные рейтинги. Мобильные комнаты создаются в самой игре, а их коды доступны только участникам матча.</p>
+        </div>
+        <div class="games-heading-mark">AZ<span>+</span></div>
+      </div>
+
+      <div class="game-card-grid" id="game-card-grid">
+        <article class="game-tile game-standoff">
+          <div class="game-tile-top"><span class="game-tile-mark">SO2</span><small>MOBILE · PRIVATE MATCH</small></div>
+          <h3>Standoff 2</h3>
+          <p>Найди соперника и создай закрытый матч в игре.</p>
+          <button type="button" data-game-create="standoff2">Создать матч <span>↗</span></button>
+        </article>
+        <article class="game-tile game-mlbb">
+          <div class="game-tile-top"><span class="game-tile-mark">ML</span><small>MOBILE · CUSTOM ROOM</small></div>
+          <h3>Mobile Legends</h3>
+          <p>Собери команду для Custom Room и передай ID участникам.</p>
+          <button type="button" data-game-create="mlbb">Создать матч <span>↗</span></button>
+        </article>
+        <article class="game-tile game-brawl">
+          <div class="game-tile-top"><span class="game-tile-mark">BS</span><small>MOBILE · FRIENDLY BATTLE</small></div>
+          <h3>Brawl Stars</h3>
+          <p>Организуй Friendly Battle и пригласи соперников.</p>
+          <button type="button" data-game-create="brawlstars">Создать матч <span>↗</span></button>
+        </article>
+        <article class="game-tile game-cs16">
+          <div class="game-tile-top"><span class="game-tile-mark">1.6</span><small>PC · DEDICATED SERVER</small></div>
+          <h3>Counter-Strike 1.6</h3>
+          <p>Матчи на HLDS или собственном сервере сообщества.</p>
+          <button type="button" data-game-create="cs16">Создать матч <span>↗</span></button>
+        </article>
+        <article class="game-tile game-cs2">
+          <div class="game-tile-top"><span class="game-tile-mark">CS2</span><small>PC · PLAYER HOSTED</small></div>
+          <h3>Counter-Strike 2</h3>
+          <p>Играй на Dedicated Server, который запускает один из участников.</p>
+          <button type="button" data-game-create="cs2">Создать матч <span>↗</span></button>
+        </article>
+      </div>
+
+      <div class="game-lobby-heading">
+        <div><span class="games-eyebrow">LIVE MATCHES</span><h3>ОТКРЫТЫЕ <span>ЛОББИ.</span></h3></div>
+        <span class="game-lobby-total"><b id="game-lobby-count">0</b> ACTIVE</span>
+      </div>
+      <div class="game-filter" id="game-filter" role="group" aria-label="Фильтр по игре">
+        <button type="button" class="active" data-game-filter="all">Все игры</button>
+        <button type="button" data-game-filter="standoff2">Standoff 2</button>
+        <button type="button" data-game-filter="mlbb">Mobile Legends</button>
+        <button type="button" data-game-filter="brawlstars">Brawl Stars</button>
+        <button type="button" data-game-filter="cs16">CS 1.6</button>
+        <button type="button" data-game-filter="cs2">CS2</button>
+      </div>
+      <div class="game-lobby-grid" id="game-lobby-grid" aria-live="polite">
+        <div class="game-empty"><span>CONNECTING</span><b>Загружаем игровые лобби…</b></div>
       </div>
     </section>
 
@@ -312,6 +373,49 @@
         <button class="button button-primary" id="copy-server-node-command" type="button">Скопировать команды</button>
       </div>
     </section>
+
+    <section class="modal modal-compact game-create-modal" id="game-create-modal" role="dialog" aria-modal="true" aria-labelledby="game-create-title" hidden>
+      <div class="modal-head"><div><h2 id="game-create-title">СОЗДАТЬ <span>МАТЧ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <form id="game-create-form">
+        <div class="game-create-platform"><span id="game-create-platform">MOBILE</span><b id="game-create-type">Private Match</b></div>
+        <label class="field field-full"><span>ДИСЦИПЛИНА</span><select id="game-select" required></select></label>
+        <label class="field field-full"><span>ФОРМАТ</span><select id="game-format" required></select></label>
+        <label class="field field-full"><span>НАЗВАНИЕ ЛОББИ <small>НЕОБЯЗАТЕЛЬНО</small></span><input id="game-lobby-title" maxlength="36" placeholder="Например, вечерний матч"></label>
+        <div class="game-create-instructions" id="game-create-instructions"></div>
+        <div class="game-create-warning" id="game-create-warning" hidden></div>
+        <div class="form-error" id="game-create-error" role="alert" hidden></div>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Опубликовать лобби <span>↗</span></button></div>
+      </form>
+    </section>
+
+    <section class="modal modal-compact" id="game-join-modal" role="dialog" aria-modal="true" aria-labelledby="game-join-title" hidden>
+      <div class="modal-head"><div><h2 id="game-join-title">ВОЙТИ В <span>МАТЧ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <div id="game-join-summary" class="join-summary"></div>
+      <form id="game-join-form">
+        <label class="field field-full"><span>ТВОЯ КОМАНДА</span><select id="game-join-team" required></select></label>
+        <div class="form-error" id="game-join-error" role="alert" hidden></div>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Назад</button><button class="button button-primary" type="submit">Занять место <span>↗</span></button></div>
+      </form>
+    </section>
+
+    <section class="modal modal-compact" id="game-room-modal" role="dialog" aria-modal="true" aria-labelledby="game-room-title" hidden>
+      <div class="modal-head"><div><h2 id="game-room-title">ДАННЫЕ <span>КОМНАТЫ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <p class="game-room-instructions" id="game-room-instructions"></p>
+      <form id="game-room-form">
+        <div id="game-room-code-fields">
+          <label class="field field-full"><span>КОД / ID КОМНАТЫ</span><input id="game-room-code" maxlength="48" placeholder="Код из игры"></label>
+        </div>
+        <div id="game-room-server-fields" hidden>
+          <label class="field field-full"><span>АДРЕС СЕРВЕРА</span><input id="game-room-server-address" placeholder="IP:PORT" autocomplete="off"></label>
+        </div>
+        <label class="field field-full"><span>ПАРОЛЬ <small>НЕОБЯЗАТЕЛЬНО</small></span><input id="game-room-password" maxlength="48" placeholder="Пароль комнаты или сервера"></label>
+        <label class="field field-full"><span>ПРИМЕЧАНИЕ ДЛЯ УЧАСТНИКОВ <small>НЕОБЯЗАТЕЛЬНО</small></span><textarea id="game-room-note" maxlength="160" rows="3" placeholder="Например: создал Friendly Battle, отправил приглашения в игре"></textarea></label>
+        <div class="game-room-private-note">Эти данные не показываются в публичном списке. Доступ получают только участники лобби.</div>
+        <div class="form-error" id="game-room-error" role="alert" hidden></div>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Опубликовать данные <span>↗</span></button></div>
+      </form>
+    </section>
+
   </div>
 
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
