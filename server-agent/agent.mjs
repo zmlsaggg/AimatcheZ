@@ -4,6 +4,7 @@ const API_BASE = String(process.env.AIMATCHEZ_API_URL || "").replace(/\/+$/, "")
 const SERVER_ID = process.env.AIMATCHEZ_SERVER_ID || "";
 const NODE_TOKEN = process.env.AIMATCHEZ_NODE_TOKEN || "";
 const SERVER_ADDRESS = process.env.AIMATCHEZ_SERVER_ADDRESS || "";
+const SERVER_QUERY_PORT = String(process.env.AIMATCHEZ_SERVER_QUERY_PORT || "").trim();
 const INTERVAL_MS = Math.max(15_000, Number(process.env.AIMATCHEZ_HEARTBEAT_MS || 30_000));
 
 function parseAddress(value) {
@@ -22,6 +23,11 @@ if (!API_BASE || !SERVER_ID || !NODE_TOKEN || !SERVER_ADDRESS) {
 }
 
 const target = parseAddress(SERVER_ADDRESS);
+const queryPort = SERVER_QUERY_PORT ? Number(SERVER_QUERY_PORT) : target.port;
+if (!Number.isInteger(queryPort) || queryPort < 1 || queryPort > 65535) {
+  console.error("AIMATCHEZ_SERVER_QUERY_PORT must be a port number between 1 and 65535.");
+  process.exit(1);
+}
 let busy = false;
 
 async function sendHeartbeat(payload) {
@@ -44,7 +50,7 @@ async function tick() {
     const server = await GameDig.query({
       type: "counterstrike2",
       host: target.host,
-      port: target.port,
+      port: queryPort,
       maxRetries: 1,
       socketTimeout: 3500,
       attemptTimeout: 5000,
@@ -71,6 +77,6 @@ async function tick() {
   }
 }
 
-console.log("AimatcheZ CS2 community node agent started for", SERVER_ADDRESS);
+console.log("AimatcheZ CS2 community node agent started for", SERVER_ADDRESS, "(query port", queryPort + ")");
 await tick();
 setInterval(tick, INTERVAL_MS);
