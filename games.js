@@ -45,7 +45,7 @@
 
   async function waitForSession() {
     for (let attempt = 0; attempt < 180; attempt += 1) {
-      if (localStorage.getItem(TOKEN_KEY)) {
+      if (localStorage.getItem(TOKEN_KEY) && window.AIMATCHEZ_SESSION_READY) {
         state.sessionReady = true;
         return true;
       }
