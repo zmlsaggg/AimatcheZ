@@ -12,7 +12,7 @@ The frontend is a static site hosted on GitHub Pages. The online matchmaking API
 - Public lobby list read from the API; visitors see the same lobbies.
 - Create 1v1, 2v2, and 5v5 lobbies with map, region, and title.
 - Join a specific team, leave a lobby, and close a lobby as its host.
-- Steam OpenID sign-in, Steam profile avatar and nickname (requires a Worker secret `STEAM_API_KEY`).
+- Steam sign-in through backend-verified OpenID. No Steam Web API key is required. The Worker makes a best-effort request to Steam's legacy public profile XML for nickname and avatar; if Steam limits that endpoint or the profile hides its data, login still works with a generated Steam nickname and no avatar.
 - Until an actual CS2 hosting provider is connected, only an existing player-owned server can be used as a fallback. Automatic provisioning is not implemented.
 - Supporter donations in USDT through Crypto Pay (requires `CRYPTOPAY_API_TOKEN` and the webhook to be enabled in CryptoBot).
 - The frontend refreshes the shared lobby list every 15 seconds while the tab is visible, and immediately when a player returns to it.
@@ -32,7 +32,7 @@ Cloudflare D1 runs a database's queries one at a time and `DB.batch()` executes 
 - Cloudflare Worker + D1 currently run matchmaking only. They do not start CS2 game processes, allocate UDP ports, or create a game server.
 - Automatic server creation is intentionally disabled until a compatible hosting provider and API credentials are configured. The UI keeps an explicit manual-server fallback; it never invents an IP address.
 - Region "Auto" is a preference inferred from Cloudflare's country signal. It is not a latency measurement and cannot guarantee the lowest ping. Real selection should ping available provider nodes before provisioning.
-- A free FSHOST server must not be automatically created by scripts: FSHOST's Terms of Service prohibit scripted creation of free servers. Their separate platform API is a commercial integration.
+- A free FSHOST server must not be automatically created by scripts: [FSHOST's Terms of Service](https://fshost.me/terms-of-service) prohibit scripted creation of free servers. Their [platform API](https://fshost.me/platforms) is a separate commercial integration.
 
 ### What the site does not do
 - It does not verify that a manually entered server is reachable or belongs to the host.
@@ -95,12 +95,11 @@ npx serve .
 
 The deployed Worker allows `http://localhost:5173` by default. For another development origin, add it to `ALLOWED_ORIGINS` in `worker/wrangler.toml` and redeploy.
 
-## Steam and Crypto Pay configuration
+## Optional Crypto Pay configuration
 
-Set the following as **Worker secrets** in Cloudflare Dashboard → Workers & Pages → aimatcheZ-api → Settings → Variables and Secrets. Never place them in `config.js` or commit them:
+Steam OpenID login is handled by the Worker and requires no Steam API key or Steam developer account. Public nickname/avatar lookup uses Steam's legacy XML profile endpoint on a best-effort basis; Valve may limit or deprecate this endpoint, and privacy settings may hide profile details.
 
-- `STEAM_API_KEY` — Steam Web API key. Steam OpenID identifies the account; this key lets the Worker retrieve the persona name and avatar via GetPlayerSummaries.
-- `CRYPTOPAY_API_TOKEN` — Crypto Pay app token from @CryptoBot. In Crypto Pay → My Apps → Webhooks, enable a webhook to `https://aimatcheZ-api.naikeeblan-c15.workers.dev/api/payments/cryptopay/webhook`.
+Crypto Pay is optional and is not required for matchmaking. To enable supporter payments later, add `CRYPTOPAY_API_TOKEN` as a Worker secret in Cloudflare Dashboard → Workers & Pages → aimatcheZ-api → Settings → Variables and Secrets, then configure the webhook at `https://aimatcheZ-api.naikeeblan-c15.workers.dev/api/payments/cryptopay/webhook`.
 
 The Worker accepts only fixed donation tiers (3, 5, or 10 USDT), creates the invoice server-side, validates Crypto Pay's HMAC webhook signature, and grants the Supporter badge only after a paid invoice event. Payments are optional donations; the site describes them as support for game-server rental/maintenance.
 
