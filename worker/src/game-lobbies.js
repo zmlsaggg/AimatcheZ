@@ -344,9 +344,18 @@ async function publishGameRoom(request, env, session, id) {
     }
   }
 
-  await env.DB.prepare(
-    "UPDATE game_lobbies SET room_code = ?, room_password = ?, server_address = ?, room_note = ?, status = 'in_progress' WHERE id = ? AND host_id = ?"
-  ).bind(roomCode, roomPassword, serverAddress, roomNote, id, session.id).run();
+  try {
+    await env.DB.prepare(
+      "UPDATE game_lobbies SET room_code = ?, room_password = ?, server_address = ?, room_note = ?, status = 'in_progress' WHERE id = ? AND host_id = ?"
+    ).bind(roomCode, roomPassword, serverAddress, roomNote, id, session.id).run();
+  } catch (error) {
+    const message = String(error?.message || error);
+    if (message.includes("idx_game_lobbies_unique_active_server") ||
+        message.includes("UNIQUE constraint failed: game_lobbies.server_address")) {
+      throw new GameRouteError(409, "SERVER_ALREADY_IN_MATCH", "Этот игровой сервер уже занят другим матчем в AimatcheZ.");
+    }
+    throw error;
+  }
 
   return gameJson({ lobby: await gameLobbyById(env, id, session.id) });
 }
