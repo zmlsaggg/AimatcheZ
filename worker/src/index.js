@@ -335,6 +335,13 @@ async function registerServerNode(request, env, session) {
   if (!session.steamId) throw new ApiError(403, "STEAM_REQUIRED", "Подключи Steam, чтобы добавить сервер в общий пул.");
   const body = await readJson(request);
   const address = serverAddress(body.serverAddress);
+  const gamePort = Number(address.display.slice(address.display.lastIndexOf(":") + 1));
+  const queryPort = body.queryPort == null || String(body.queryPort).trim() === ""
+    ? gamePort
+    : Number(body.queryPort);
+  if (!Number.isInteger(queryPort) || queryPort < 1 || queryPort > 65535) {
+    throw new ApiError(400, "INVALID_QUERY_PORT", "Query Port должен быть числом от 1 до 65535.");
+  }
   const region = body.region === "AUTO" ? inferredRegion(request) : REGIONS.includes(body.region) ? body.region : null;
   if (!region) throw new ApiError(400, "INVALID_REGION", "Выбери корректный регион.");
   const maxPlayers = Number(body.maxPlayers || 14);
@@ -347,15 +354,15 @@ async function registerServerNode(request, env, session) {
   const now = Date.now();
   try {
     await env.DB.prepare(
-      "INSERT INTO game_servers (id, owner_id, name, server_address, server_key, region, max_players, current_players, current_map, status, node_token_hash, created_at, last_heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', 'offline', ?, ?, NULL)"
-    ).bind(id, session.id, name, address.display, address.key, region, maxPlayers, await sha256(token), now).run();
+      "INSERT INTO game_servers (id, owner_id, name, server_address, server_key, region, query_port, max_players, current_players, current_map, status, node_token_hash, created_at, last_heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, '', 'offline', ?, ?, NULL)"
+    ).bind(id, session.id, name, address.display, address.key, region, queryPort, maxPlayers, await sha256(token), now).run();
   } catch (error) {
     const message = String(error?.message || error);
     if (message.includes("UNIQUE")) throw new ApiError(409, "SERVER_ALREADY_REGISTERED", "Этот адрес уже добавлен в пул.");
     throw error;
   }
   return json({
-    server: { id, name, serverAddress: address.display, region, maxPlayers, currentPlayers: 0, currentMap: "", status: "offline" },
+    server: { id, name, serverAddress: address.display, queryPort, region, maxPlayers, currentPlayers: 0, currentMap: "", status: "offline" },
     agentToken: token
   }, 201);
 }
@@ -363,7 +370,7 @@ async function registerServerNode(request, env, session) {
 async function listMyServerNodes(env, session) {
   await expireServerNodes(env);
   const result = await env.DB.prepare(
-    "SELECT g.id, g.name, g.server_address AS serverAddress, g.region, g.max_players AS maxPlayers, g.current_players AS currentPlayers, g.current_map AS currentMap, g.status, g.last_heartbeat_at AS lastHeartbeatAt, COALESCE((SELECT SUM(l.reserved_slots) FROM lobbies l WHERE l.server_node_id = g.id AND " + ACTIVE + "), 0) AS reservedSlots FROM game_servers g WHERE g.owner_id = ? ORDER BY g.created_at DESC"
+    "SELECT g.id, g.name, g.server_address AS serverAddress, g.query_port AS queryPort, g.region, g.max_players AS maxPlayers, g.current_players AS currentPlayers, g.current_map AS currentMap, g.status, g.last_heartbeat_at AS lastHeartbeatAt, COALESCE((SELECT SUM(l.reserved_slots) FROM lobbies l WHERE l.server_node_id = g.id AND " + ACTIVE + "), 0) AS reservedSlots FROM game_servers g WHERE g.owner_id = ? ORDER BY g.created_at DESC"
   ).bind(session.id).all();
   return json({ servers: result.results || [] });
 }
