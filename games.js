@@ -44,7 +44,7 @@
   }
 
   async function waitForSession() {
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    for (let attempt = 0; attempt < 180; attempt += 1) {
       if (localStorage.getItem(TOKEN_KEY)) {
         state.sessionReady = true;
         return true;
@@ -345,6 +345,13 @@
       ? 'КОД TEAM UP <small>НЕОБЯЗАТЕЛЬНО · FRIENDLY BATTLE ПРИГЛАШАЕТ ЧЕРЕЗ ДРУЗЕЙ/КЛУБ</small>'
       : "КОД / ID КОМНАТЫ";
     $("#game-room-code").placeholder = game.id === "brawlstars" ? "Необязательно: код Team Up, если используете его" : "Код из игры";
+    $("#game-room-note-label").innerHTML = game.id === "brawlstars"
+      ? 'ПРИГЛАШЕНИЯ FRIENDLY BATTLE <small>ОБЯЗАТЕЛЬНО · КОМУ ОТПРАВЛЕНЫ</small>'
+      : 'ПРИМЕЧАНИЕ ДЛЯ УЧАСТНИКОВ <small>НЕОБЯЗАТЕЛЬНО</small>';
+    $("#game-room-note").required = game.id === "brawlstars";
+    $("#game-room-note").placeholder = game.id === "brawlstars"
+      ? "Например: пригласил Player123 и Player456 через список друзей"
+      : "Например: создал Friendly Battle, отправил приглашения";
     $("#game-room-code").value = lobby.room?.code || "";
     $("#game-room-password").value = lobby.room?.password || "";
     $("#game-room-server-address").value = lobby.room?.serverAddress || "";
