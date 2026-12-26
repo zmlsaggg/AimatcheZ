@@ -113,3 +113,7 @@ BEGIN
     AND status = 'ready'
     AND (SELECT COUNT(*) FROM game_lobby_players WHERE lobby_id = OLD.lobby_id) < player_limit;
 END;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_game_lobbies_unique_active_server
+  ON game_lobbies(server_address)
+  WHERE server_address != '' AND status = 'in_progress';
