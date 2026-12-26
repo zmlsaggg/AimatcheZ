@@ -36,10 +36,11 @@ export const GAME_CATALOG = [
     short: "BS",
     platform: "MOBILE",
     roomType: "code",
-    roomLabel: "Friendly Battle",
+    roomLabel: "Friendly Battle Invite",
+    roomCodeOptional: true,
     formats: ["1v1", "3v3"],
-    description: "Friendly Battle и приглашения через саму игру.",
-    instructions: "Создай Friendly Battle в Brawl Stars и пригласи соперника. Опубликуй понятные участникам данные для входа или инструкции в поле примечания."
+    description: "Friendly Battle и приглашения через список друзей или клуб.",
+    instructions: "Создай Friendly Battle, выбери событие и пригласи игроков из друзей или клуба. У Friendly Battle нет универсального кода комнаты. Отметь в примечании, кому отправлено приглашение. Team Code/QR — отдельная функция Team Up, а не код Friendly Battle."
   },
   {
     id: "cs16",
