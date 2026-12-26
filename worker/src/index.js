@@ -8,7 +8,7 @@ const FORMATS = {
 };
 const MAPS = ["Mirage", "Dust II", "Inferno", "Ancient", "Nuke", "Anubis", "Train", "Ваша карта"];
 const REGIONS = ["EU North", "EU West", "EU East", "Central Europe", "RU", "Other"]; 
-const STEAM_OPENID_URL = "https://steamcommunity.com/openid/";
+const STEAM_OPENID_URL = "https://steamcommunity.com/openid/login";
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -184,6 +184,7 @@ async function listLobbies(env) {
         name: player.name,
         team: player.team,
         joinedAt: player.joinedAt,
+        avatarUrl: player.avatarUrl || null,
         isHost: player.id === lobbies.find((lobby) => lobby.id === player.lobbyId)?.hostId
       });
     }
@@ -304,7 +305,9 @@ async function serverCapacity(request, env) {
 async function steamAuthStart(env, request, session) {
   const state = randomToken();
   const stateHash = await sha256(state);
-  const expiresAt = Date.now() + 10 * 60 * 1000;
+  const now = Date.now();
+  const expiresAt = now + 10 * 60 * 1000;
+  await env.DB.prepare("DELETE FROM steam_auth_states WHERE expires_at <= ?").bind(now).run();
   await env.DB.prepare(
     "INSERT INTO steam_auth_states (state_hash, session_id, expires_at) VALUES (?, ?, ?)"
   ).bind(stateHash, session.id, expiresAt).run();
@@ -392,7 +395,7 @@ async function steamAuthCallback(request, env) {
         "SELECT COUNT(*) AS amount FROM lobbies WHERE host_id = ? AND " + ACTIVE
       ).bind(currentSessionId).first();
       const joined = await env.DB.prepare(
-        "SELECT COUNT(*) AS amount FROM lobby_players WHERE player_id = ?"
+        "SELECT COUNT(*) AS amount FROM lobby_players p JOIN lobbies l ON l.id = p.lobby_id WHERE p.player_id = ? AND " + ACTIVE
       ).bind(currentSessionId).first();
       if (Number(active?.amount || 0) || Number(joined?.amount || 0)) {
         return fail("Этот Steam уже привязан к другому профилю. Закрой активные лобби и попробуй войти снова.");
@@ -482,6 +485,12 @@ async function cryptoPayWebhook(request, env) {
   const donationId = String(invoice.payload || "");
   const invoiceId = String(invoice.invoice_id || "");
   if (!donationId || !invoiceId || invoice.status !== "paid") return json({ ok: true, ignored: true });
+  const donation = await env.DB.prepare(
+    "SELECT amount_usdt AS amount, asset, status FROM donations WHERE id = ? AND invoice_id = ?"
+  ).bind(donationId, invoiceId).first();
+  if (!donation || Number(invoice.amount) !== Number(donation.amount) || invoice.asset !== donation.asset) {
+    return json({ ok: true, ignored: true });
+  }
   const paidAt = Date.now();
   await env.DB.batch([
     env.DB.prepare("UPDATE donations SET status = 'paid', paid_at = ? WHERE id = ? AND invoice_id = ? AND status = 'pending'")

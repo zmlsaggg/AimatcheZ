@@ -4,7 +4,7 @@
 
 The frontend is a static site hosted on GitHub Pages. The online matchmaking API runs separately on Cloudflare Workers and stores shared lobby state in Cloudflare D1.
 
-> **Deployment status:** the shared-backend code is in this repository, but the Cloudflare database and Worker still need to be provisioned once. `config.js` is intentionally blank until the Worker URL is known. Until that setup is complete, the site displays **API NOT SET** and does not pretend to create public lobbies.
+> **Deployment status:** GitHub Pages, the Cloudflare Worker and the D1 database are deployed. Matchmaking uses the shared database. Steam profile enrichment and Crypto Pay payments are ready in code but remain inactive until their Worker secrets are configured. Automatic CS2 server provisioning is not connected yet.
 
 ## What is implemented
 

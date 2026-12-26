@@ -108,6 +108,12 @@
     if (modalBadge) modalBadge.hidden = !isSupporter;
     const payButton = $('#supporter-pay');
     if (payButton) payButton.disabled = !linked;
+    const paymentNote = $('#supporter-payment-note');
+    if (paymentNote) paymentNote.textContent = isSupporter
+      ? 'Ты уже Supporter. Спасибо за поддержку серверов!'
+      : linked
+        ? 'Добровольный взнос на аренду и поддержку игровых серверов. Значок выдаётся после подтверждения платежа.'
+        : 'Войди через Steam, чтобы привязать поддержку к профилю.';
   }
 
   function timeAgo(timestamp) {
@@ -484,7 +490,7 @@
       history.replaceState(null, document.title, window.location.pathname + window.location.search);
     }
     if (error) {
-      toast(decodeURIComponent(error), 'error');
+      toast(error, 'error');
       history.replaceState(null, document.title, window.location.pathname);
     }
   }
