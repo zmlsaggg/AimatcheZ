@@ -12,3 +12,6 @@ binding = "DB"
 database_name = "aimatchez-db"
 database_id = "d7de97f1-f86b-4a19-8dfb-3b9fb464c910"
 migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 4 * * *"]
