@@ -171,7 +171,8 @@
       if (!player) return '<span class="player-slot free-slot" aria-label="Свободно">+</span>';
       const initial = player.name.trim().charAt(0).toLocaleUpperCase('ru-RU') || '?';
       const image = safeSteamAvatar(player.avatarUrl);
-      return '<span class="player-slot' + (isHost ? ' host-slot' : '') + '" title="' + escapeHtml(player.name) + '" aria-label="' + escapeHtml(player.name) + '">' +
+      const supporterClass = player.supporterSince ? ' supporter-player-slot' : '';
+      return '<span class="player-slot' + (isHost ? ' host-slot' : '') + supporterClass + '" title="' + escapeHtml(player.name) + '" aria-label="' + escapeHtml(player.name) + '">' +
         (image ? '<img src="' + escapeHtml(image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : escapeHtml(initial)) + '</span>';
     }).join('');
   }
@@ -185,6 +186,7 @@
     const title = lobby.title || (lobby.format + ' · ' + lobby.map);
     const status = full ? 'СОСТАВ СОБРАН' : 'ИЩУТ ИГРОКОВ';
     const hostAvatar = avatarMarkup(lobby.hostAvatarUrl, lobby.hostName.trim().charAt(0).toLocaleUpperCase('ru-RU') || 'H');
+    const hostSupporter = lobby.hostSupporterSince ? '<span class="supporter-mark" title="Поддерживает проект">★ SUPPORTER</span>' : '';
     const actionMarkup = isHost
       ? '<button class="button button-secondary" type="button" disabled>Ты хост</button>'
       : ownPlayer
@@ -209,7 +211,7 @@
       '<div class="vs-mark">VS</div>' +
       '<div class="team-block"><div class="team-caption"><span>КОМАНДА B</span><b>' + lobby.players.filter((p) => p.team === 'B').length + '/' + format.perTeam + '</b></div><div class="player-slots">' + teamSlots(lobby, 'B') + '</div></div></div>' +
       '<div class="lobby-meta"><span><span class="meta-pin">⌖</span>' + escapeHtml(lobby.region) + '</span><span><b>' + (format.players - filled) + '</b> мест свободно</span></div>' +
-      '<div class="lobby-meta"><span class="lobby-host">' + hostAvatar + 'Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong></span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
+      '<div class="lobby-meta"><span class="lobby-host">' + hostAvatar + 'Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong>' + hostSupporter + '</span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
       '<div class="lobby-meta"><span>SERVER</span><span class="join-server">' + escapeHtml(lobby.serverAddress) + '</span></div>' +
       '<div class="lobby-card-footer">' + actionMarkup + '</div>' + leaveMarkup + ownerMarkup + '</article>';
   }

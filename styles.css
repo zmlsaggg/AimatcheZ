@@ -908,3 +908,7 @@ body { font-size: 15px; background-size: 64px 64px; }
   .map-tile.selected .map-art { animation: none !important; }
   .map-tile, .region-tile, .server-mode-card, .support-amounts button { transition: none !important; }
 }
+
+.supporter-mark { flex: 0 0 auto; margin-left: 5px; padding: 3px 5px; border: 1px solid rgba(200,243,106,.2); border-radius: 4px; background: rgba(200,243,106,.075); color: var(--lime); font: 7px var(--mono); letter-spacing: .04em; }
+.player-slot { position: relative; }
+.player-slot.supporter-player-slot::after { content: '★'; position: absolute; top: 0; right: 2px; color: var(--lime); font: 7px var(--mono); text-shadow: 0 1px 5px #000; }

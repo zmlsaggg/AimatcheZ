@@ -155,11 +155,11 @@ async function expireLobbies(env) {
 
 async function lobbyById(env, id) {
   const lobby = await env.DB.prepare(
-    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_key AS serverKey, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE l.id = ?"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_key AS serverKey, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE l.id = ?"
   ).bind(id).first();
   if (!lobby) return null;
   const players = await env.DB.prepare(
-    "SELECT p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt, s.avatar_url AS avatarUrl FROM lobby_players p LEFT JOIN sessions s ON s.id = p.player_id WHERE p.lobby_id = ? ORDER BY p.joined_at ASC"
+    "SELECT p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt, s.avatar_url AS avatarUrl, s.supporter_since AS supporterSince FROM lobby_players p LEFT JOIN sessions s ON s.id = p.player_id WHERE p.lobby_id = ? ORDER BY p.joined_at ASC"
   ).bind(id).all();
   lobby.players = (players.results || []).map((player) => ({ ...player, isHost: player.id === lobby.hostId }));
   delete lobby.serverKey;
@@ -169,12 +169,12 @@ async function lobbyById(env, id) {
 async function listLobbies(env) {
   await expireLobbies(env);
   const result = await env.DB.prepare(
-    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE " + ACTIVE + " ORDER BY l.created_at DESC"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE " + ACTIVE + " ORDER BY l.created_at DESC"
   ).all();
   const lobbies = result.results || [];
   if (!lobbies.length) return [];
   const playerResult = await env.DB.prepare(
-    "SELECT p.lobby_id AS lobbyId, p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt, s.avatar_url AS avatarUrl FROM lobby_players p LEFT JOIN sessions s ON s.id = p.player_id ORDER BY p.joined_at ASC"
+    "SELECT p.lobby_id AS lobbyId, p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt, s.avatar_url AS avatarUrl, s.supporter_since AS supporterSince FROM lobby_players p LEFT JOIN sessions s ON s.id = p.player_id ORDER BY p.joined_at ASC"
   ).all();
   const byLobby = new Map(lobbies.map((lobby) => [lobby.id, []]));
   for (const player of playerResult.results || []) {
@@ -185,6 +185,7 @@ async function listLobbies(env) {
         team: player.team,
         joinedAt: player.joinedAt,
         avatarUrl: player.avatarUrl || null,
+        supporterSince: player.supporterSince || null,
         isHost: player.id === lobbies.find((lobby) => lobby.id === player.lobbyId)?.hostId
       });
     }
