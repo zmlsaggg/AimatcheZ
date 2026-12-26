@@ -322,8 +322,8 @@ async function publishGameRoom(request, env, session, id) {
 
   const game = GAME_BY_ID.get(lobby.gameId);
   const roomPassword = String(body.password || "").trim().slice(0, 48);
-  if (!/^[\p{L}\p{N}_.!@#$%^&*+-]*$/u.test(roomPassword)) {
-    throw new GameRouteError(400, "INVALID_ROOM_PASSWORD", "Пароль может содержать буквы, цифры и символы _ . ! @ # $ % ^ & * + - без пробелов и разделителей команд.");
+  if (game.roomType === "server" && !/^[\p{L}\p{N}_.!@#$%^&*+-]*$/u.test(roomPassword)) {
+    throw new GameRouteError(400, "INVALID_ROOM_PASSWORD", "Для серверного пароля используй буквы, цифры и символы _ . ! @ # $ % ^ & * + - без пробелов и разделителей команд.");
   }
   const roomNote = String(body.note || "").trim().replace(/\s+/g, " ").slice(0, 160);
   let roomCode = "";
