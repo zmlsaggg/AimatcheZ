@@ -322,12 +322,21 @@ async function publishGameRoom(request, env, session, id) {
 
   const game = GAME_BY_ID.get(lobby.gameId);
   const roomPassword = String(body.password || "").trim().slice(0, 48);
+  if (!/^[\p{L}\p{N}_.!@#$%^&*+-]*$/u.test(roomPassword)) {
+    throw new GameRouteError(400, "INVALID_ROOM_PASSWORD", "Пароль может содержать буквы, цифры и символы _ . ! @ # $ % ^ & * + - без пробелов и разделителей команд.");
+  }
   const roomNote = String(body.note || "").trim().replace(/\s+/g, " ").slice(0, 160);
   let roomCode = "";
   let serverAddress = "";
 
   if (game.roomType === "server") {
     serverAddress = gameAddress(body.serverAddress);
+    const occupied = await env.DB.prepare(
+      "SELECT id FROM game_lobbies WHERE server_address = ? AND id != ? AND status = 'in_progress' AND expires_at > ? LIMIT 1"
+    ).bind(serverAddress, id, Date.now()).first();
+    if (occupied) {
+      throw new GameRouteError(409, "SERVER_ALREADY_IN_MATCH", "Этот игровой сервер уже занят другим матчем в AimatcheZ.");
+    }
   } else {
     roomCode = String(body.code || "").trim().replace(/\s+/g, " ").slice(0, 48);
     if (roomCode.length < 2 && !(lobby.gameId === "brawlstars" && roomNote.length >= 3)) {
