@@ -15,6 +15,36 @@ The frontend is a static GitHub Pages site. The API runs on Cloudflare Workers a
 - A lobby invitation can be copied as a URL and shared with a friend.
 - Lobby reservations expire after six hours unless the host closes the lobby earlier.
 
+## Managed free CS2 server (PingLess)
+
+AimatcheZ can use one remotely hosted CS2 server instead of asking players to contribute servers. The Worker controls it through PingLess' Pterodactyl-compatible client API. The API token is stored only as a Cloudflare Worker secret.
+
+### One-time provider setup
+
+1. Create a free account at https://pingless.org/ and create a **Counter-Strike 2** server in a European location.
+2. Allow the first installation to finish and start the server once from the PingLess panel. Make sure its state is **Running**.
+3. Check storage before installation. PingLess' public support page describes a 10 GB base storage allocation and upgrades using earned credits; CS2 server files can require roughly 35 GB. Increase the free storage allocation with legitimately earned credits until the installation fits. Do not automate AFK, advertising, referrals, or credit earning; PingLess prohibits that.
+4. In the PingLess account panel, create a client API key that has permission to read the server, send console commands, use power controls, and renew the server. Copy the secret token when it is shown; it cannot be retrieved later.
+5. Copy the server identifier shown in the panel/API and the exact game connection address in `IP:PORT` form.
+6. In Cloudflare Dashboard → Workers & Pages → `aimatcheZ-api` → Settings → Variables and Secrets, add:
+   - `PINGLESS_API_TOKEN` — **Secret**, the client API token.
+   - `PINGLESS_SERVER_ID` — Text, the server identifier.
+   - `PINGLESS_CONNECT_ADDRESS` — Text, the game's public `IP:PORT`.
+   - `PINGLESS_API_BASE` — optional Text; defaults to `https://dash.pingless.org`.
+7. Save and redeploy the Worker. `GET /api/health` will report `serverProvisioning: "pingless"`.
+
+If PingLess asks for a Steam Game Server Login Token, create one for app ID `730` at https://steamcommunity.com/dev/managegameservers and put it in the server's startup variable for the game-server token. This token is free; never put it in frontend files.
+
+### How it behaves
+
+- **Create lobby** powers on the remote CS2 server if it is stopped, applies the chosen map and 1v1/2v2 match settings, and creates a private server password.
+- When the roster is full, the Worker ends warmup and restarts the match. The lobby shows a Steam connect link and a copyable console command containing the password only to its participants.
+- One physical server supports one active lobby at a time. Close the lobby after the game to free it for another match.
+- A Cloudflare scheduled trigger calls PingLess' server renewal API daily to stay within its 48-hour free-server renewal window.
+- If PingLess is not configured, AimatcheZ continues using the volunteer community pool below.
+
+**Free-tier caveat:** PingLess is a shared free service with no uptime guarantee. Its terms allow resource limits and suspension for inactivity or excess use. The API integration automates server control, not the provider's resource upgrades. The server must have enough disk to finish installing CS2 before matchmaking can use it.
+
 ## Free server pool
 
 AimatcheZ does not rent, start, or pay for game servers. The pool consists of **already-running servers voluntarily contributed by the community**.
