@@ -9,5 +9,5 @@ ALLOWED_ORIGINS = "https://zmlsaggg.github.io,http://localhost:5173"
 [[d1_databases]]
 binding = "DB"
 database_name = "aimatchez-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "d7de97f1-f86b-4a19-8dfb-3b9fb464c910"
 migrations_dir = "migrations"
