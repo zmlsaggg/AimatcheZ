@@ -341,6 +341,10 @@
     $("#game-room-instructions").textContent = game.instructions;
     $("#game-room-code-fields").hidden = game.roomType !== "code";
     $("#game-room-server-fields").hidden = game.roomType !== "server";
+    $("#game-room-code-label").innerHTML = game.id === "brawlstars"
+      ? 'КОД TEAM UP <small>НЕОБЯЗАТЕЛЬНО · FRIENDLY BATTLE ПРИГЛАШАЕТ ЧЕРЕЗ ДРУЗЕЙ/КЛУБ</small>'
+      : "КОД / ID КОМНАТЫ";
+    $("#game-room-code").placeholder = game.id === "brawlstars" ? "Необязательно: код Team Up, если используете его" : "Код из игры";
     $("#game-room-code").value = lobby.room?.code || "";
     $("#game-room-password").value = lobby.room?.password || "";
     $("#game-room-server-address").value = lobby.room?.serverAddress || "";
@@ -387,11 +391,44 @@
       else if (action === "result") {
         if (response.status === "confirmed") showToast("Все игроки подтвердили результат. Рейтинг обновлён.");
         else showToast("Результат принят: " + response.votes + "/" + response.required + ". Ждём остальных.");
+        refreshGameLeaderboard();
       }
     } catch (error) {
       showToast(error.message, "error");
       await refreshGameLobbies();
     }
+  }
+
+  async function refreshGameLeaderboard() {
+    const gameId = $("#game-ladder-game")?.value;
+    const format = $("#game-ladder-format")?.value;
+    const list = $("#game-ladder-list");
+    if (!gameId || !format || !list) return;
+    list.innerHTML = '<div class="game-empty"><span>LOADING</span><b>Загружаем рейтинг…</b></div>';
+    try {
+      const result = await api("/api/game-ladder?game=" + encodeURIComponent(gameId) + "&format=" + encodeURIComponent(format));
+      const players = Array.isArray(result.players) ? result.players : [];
+      list.innerHTML = players.length ? players.map((player, index) =>
+        '<article class="game-ladder-row"><span class="game-ladder-rank">' + String(index + 1).padStart(2, "0") + "</span>" +
+        '<span class="game-ladder-player">' + escapeHtml(player.nickname || "Игрок") + "</span>" +
+        '<span class="game-ladder-record">' + Number(player.wins || 0) + "W · " + Number(player.losses || 0) + "L</span>" +
+        '<b class="game-ladder-rating">' + Number(player.rating || 1000).toLocaleString("ru-RU") + "</b></article>"
+      ).join("") : '<div class="game-empty"><span>NO RESULTS</span><b>В этом ладдере пока нет результатов.</b><p>Рейтинг обновится после матча, подтверждённого всеми участниками.</p></div>';
+    } catch (error) {
+      list.innerHTML = '<div class="game-empty"><span>API ERROR</span><b>Рейтинг временно недоступен.</b><p>' + escapeHtml(error.message) + "</p></div>";
+    }
+  }
+
+  function updateGameLadderFormats() {
+    const game = state.games.get($("#game-ladder-game")?.value);
+    const select = $("#game-ladder-format");
+    if (!game || !select) return;
+    const previous = select.value;
+    select.innerHTML = game.formats.map((format) =>
+      '<option value="' + escapeHtml(format) + '">' + escapeHtml(format) + "</option>"
+    ).join("");
+    select.value = game.formats.includes(previous) ? previous : game.formats[0];
+    refreshGameLeaderboard();
   }
 
   async function copyText(text, label) {
@@ -424,6 +461,10 @@
         '<option value="' + escapeHtml(game.id) + '">' + escapeHtml(game.name) + "</option>"
       ).join("");
       updateCreateGameForm();
+      $("#game-ladder-game").innerHTML = state.catalog.map((game) =>
+        '<option value="' + escapeHtml(game.id) + '">' + escapeHtml(game.name) + "</option>"
+      ).join("");
+      updateGameLadderFormats();
       await refreshGameLobbies();
       window.setInterval(() => {
         if (document.visibilityState === "visible") refreshGameLobbies();
@@ -443,6 +484,8 @@
   $("#game-select")?.addEventListener("change", updateCreateGameForm);
   $("#game-join-form")?.addEventListener("submit", joinGameLobby);
   $("#game-room-form")?.addEventListener("submit", publishGameRoom);
+  $("#game-ladder-game")?.addEventListener("change", updateGameLadderFormats);
+  $("#game-ladder-format")?.addEventListener("change", refreshGameLeaderboard);
   $("#game-filter")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-game-filter]");
     if (!button) return;
