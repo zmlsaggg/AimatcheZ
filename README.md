@@ -10,9 +10,11 @@ The frontend is a static site hosted on GitHub Pages. The online matchmaking API
 
 ### Shared matchmaking
 - Public lobby list read from the API; visitors see the same lobbies.
-- Create 1v1, 2v2, and 5v5 lobbies with map, region, title, and the host's server address.
+- Create 1v1, 2v2, and 5v5 lobbies with map, region, and title.
 - Join a specific team, leave a lobby, and close a lobby as its host.
-- Anonymous browser sessions with a random bearer token. No passwords or external identity provider are required for the beta.
+- Steam OpenID sign-in, Steam profile avatar and nickname (requires a Worker secret `STEAM_API_KEY`).
+- Until an actual CS2 hosting provider is connected, only an existing player-owned server can be used as a fallback. Automatic provisioning is not implemented.
+- Supporter donations in USDT through Crypto Pay (requires `CRYPTOPAY_API_TOKEN` and the webhook to be enabled in CryptoBot).
 - The frontend refreshes the shared lobby list every 15 seconds while the tab is visible, and immediately when a player returns to it.
 - Lobby reservations expire after six hours unless the host closes the lobby earlier.
 
@@ -26,10 +28,15 @@ The frontend is a static site hosted on GitHub Pages. The online matchmaking API
 
 Cloudflare D1 runs a database's queries one at a time and `DB.batch()` executes its statements as one SQLite transaction. That is what makes the capacity and global 5v5 limits authoritative when several visitors submit requests almost at the same time.
 
+### Server provisioning status
+- Cloudflare Worker + D1 currently run matchmaking only. They do not start CS2 game processes, allocate UDP ports, or create a game server.
+- Automatic server creation is intentionally disabled until a compatible hosting provider and API credentials are configured. The UI keeps an explicit manual-server fallback; it never invents an IP address.
+- Region "Auto" is a preference inferred from Cloudflare's country signal. It is not a latency measurement and cannot guarantee the lowest ping. Real selection should ping available provider nodes before provisioning.
+- A free FSHOST server must not be automatically created by scripts: FSHOST's Terms of Service prohibit scripted creation of free servers. Their separate platform API is a commercial integration.
+
 ### What the site does not do
-- It does not start, provision, or monitor CS2 game servers. The host supplies a reachable server address and is responsible for the game server.
-- It does not prove that a submitted address belongs to the host or that the server is online.
-- Anonymous profiles are tied to the browser's stored bearer token. Clearing browser storage loses that anonymous identity. Add a real account provider before using the site for trusted competitive rankings or persistent player identities.
+- It does not verify that a manually entered server is reachable or belongs to the host.
+- Anonymous browser sessions can still be used before Steam login. Link Steam to make the profile portable across devices.
 - There is no ELO, anti-cheat, match result verification, or tournament system yet.
 
 ## Deploy the backend (one-time setup)
@@ -88,12 +95,27 @@ npx serve .
 
 The deployed Worker allows `http://localhost:5173` by default. For another development origin, add it to `ALLOWED_ORIGINS` in `worker/wrangler.toml` and redeploy.
 
+## Steam and Crypto Pay configuration
+
+Set the following as **Worker secrets** in Cloudflare Dashboard → Workers & Pages → aimatcheZ-api → Settings → Variables and Secrets. Never place them in `config.js` or commit them:
+
+- `STEAM_API_KEY` — Steam Web API key. Steam OpenID identifies the account; this key lets the Worker retrieve the persona name and avatar via GetPlayerSummaries.
+- `CRYPTOPAY_API_TOKEN` — Crypto Pay app token from @CryptoBot. In Crypto Pay → My Apps → Webhooks, enable a webhook to `https://aimatcheZ-api.naikeeblan-c15.workers.dev/api/payments/cryptopay/webhook`.
+
+The Worker accepts only fixed donation tiers (3, 5, or 10 USDT), creates the invoice server-side, validates Crypto Pay's HMAC webhook signature, and grants the Supporter badge only after a paid invoice event. Payments are optional donations; the site describes them as support for game-server rental/maintenance.
+
+The D1 migration `0002_steam_supporter.sql` adds Steam identity, avatar, Supporter status, OpenID state, and donation records. The Worker deployment workflow applies pending migrations automatically.
+
 ## API routes
 
 | Method | Route | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | No | API and database health |
 | POST | `/api/session` | No | Create an anonymous player session |
+| POST | `/api/auth/steam/start` | Bearer | Begin Steam OpenID login |
+| GET | `/api/auth/steam/callback` | No | Verify Steam OpenID response |
+| POST | `/api/supporter/invoice` | Bearer + Steam | Create a fixed-tier Crypto Pay invoice |
+| POST | `/api/payments/cryptopay/webhook` | Crypto Pay HMAC | Confirm a paid donation |
 | GET | `/api/session/me` | Bearer | Read current player |
 | PATCH | `/api/session/me` | Bearer | Change nickname |
 | GET | `/api/lobbies` | No | List shared active lobbies |

@@ -5,6 +5,7 @@ workers_dev = true
 
 [vars]
 ALLOWED_ORIGINS = "https://zmlsaggg.github.io,http://localhost:5173"
+FRONTEND_URL = "https://zmlsaggg.github.io/AimatcheZ/"
 
 [[d1_databases]]
 binding = "DB"

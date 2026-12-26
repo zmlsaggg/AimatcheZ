@@ -7,7 +7,8 @@ const FORMATS = {
   "5v5": { slots: 10, players: 10, teamSize: 5 }
 };
 const MAPS = ["Mirage", "Dust II", "Inferno", "Ancient", "Nuke", "Anubis", "Train", "Ваша карта"];
-const REGIONS = ["EU North", "EU West", "EU East", "Central Europe", "RU", "Other"];
+const REGIONS = ["EU North", "EU West", "EU East", "Central Europe", "RU", "Other"]; 
+const STEAM_OPENID_URL = "https://steamcommunity.com/openid/";
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -73,6 +74,16 @@ async function readJson(request) {
   }
 }
 
+function inferredRegion(request) {
+  const country = String(request.cf?.country || request.headers.get("CF-IPCountry") || "").toUpperCase();
+  if (country === "RU") return "RU";
+  if (["SE", "FI", "NO", "DK", "IS", "EE", "LV", "LT"].includes(country)) return "EU North";
+  if (["PL", "CZ", "SK", "RO", "HU", "BG", "UA", "MD"].includes(country)) return "EU East";
+  if (["FR", "NL", "BE", "GB", "IE", "ES", "PT", "IT"].includes(country)) return "EU West";
+  if (["DE", "AT", "CH", "LU", "SI", "HR"].includes(country)) return "Central Europe";
+  return "Central Europe";
+}
+
 function serverAddress(value) {
   const address = String(value || "").trim();
   const match = address.match(/^(.+):(\d{1,5})$/);
@@ -130,7 +141,7 @@ async function requireSession(request, env) {
   if (!match) throw new ApiError(401, "AUTH_REQUIRED", "Сессия не найдена. Обнови страницу.");
   const tokenHash = await sha256(match[1]);
   const session = await env.DB.prepare(
-    "SELECT id, nickname FROM sessions WHERE token_hash = ? AND expires_at > ?"
+    "SELECT id, nickname, steam_id AS steamId, avatar_url AS avatarUrl, profile_url AS profileUrl, supporter_since AS supporterSince FROM sessions WHERE token_hash = ? AND expires_at > ?"
   ).bind(tokenHash, Date.now()).first();
   if (!session) throw new ApiError(401, "SESSION_EXPIRED", "Сессия истекла. Обнови страницу, чтобы создать новую.");
   return session;
@@ -144,11 +155,11 @@ async function expireLobbies(env) {
 
 async function lobbyById(env, id) {
   const lobby = await env.DB.prepare(
-    "SELECT id, format, title, map, region, server_address AS serverAddress, server_key AS serverKey, host_id AS hostId, host_name AS hostName, reserved_slots AS reservedSlots, player_limit AS playerLimit, team_size AS teamSize, status, created_at AS createdAt, expires_at AS expiresAt FROM lobbies WHERE id = ?"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_key AS serverKey, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE l.id = ?"
   ).bind(id).first();
   if (!lobby) return null;
   const players = await env.DB.prepare(
-    "SELECT player_id AS id, nickname AS name, team, joined_at AS joinedAt FROM lobby_players WHERE lobby_id = ? ORDER BY joined_at ASC"
+    "SELECT p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt, s.avatar_url AS avatarUrl FROM lobby_players p LEFT JOIN sessions s ON s.id = p.player_id WHERE p.lobby_id = ? ORDER BY p.joined_at ASC"
   ).bind(id).all();
   lobby.players = (players.results || []).map((player) => ({ ...player, isHost: player.id === lobby.hostId }));
   delete lobby.serverKey;
@@ -158,12 +169,12 @@ async function lobbyById(env, id) {
 async function listLobbies(env) {
   await expireLobbies(env);
   const result = await env.DB.prepare(
-    "SELECT id, format, title, map, region, server_address AS serverAddress, host_id AS hostId, host_name AS hostName, reserved_slots AS reservedSlots, player_limit AS playerLimit, team_size AS teamSize, status, created_at AS createdAt, expires_at AS expiresAt FROM lobbies WHERE " + ACTIVE + " ORDER BY created_at DESC"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE " + ACTIVE + " ORDER BY l.created_at DESC"
   ).all();
   const lobbies = result.results || [];
   if (!lobbies.length) return [];
   const playerResult = await env.DB.prepare(
-    "SELECT lobby_id AS lobbyId, player_id AS id, nickname AS name, team, joined_at AS joinedAt FROM lobby_players ORDER BY joined_at ASC"
+    "SELECT p.lobby_id AS lobbyId, p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt, s.avatar_url AS avatarUrl FROM lobby_players p LEFT JOIN sessions s ON s.id = p.player_id ORDER BY p.joined_at ASC"
   ).all();
   const byLobby = new Map(lobbies.map((lobby) => [lobby.id, []]));
   for (const player of playerResult.results || []) {
@@ -189,7 +200,7 @@ async function createSession(request, env) {
   await env.DB.prepare(
     "INSERT INTO sessions (id, nickname, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)"
   ).bind(id, nickname, await sha256(token), now, now + SESSION_TTL).run();
-  return json({ token, user: { id, nickname }, expiresAt: now + SESSION_TTL }, 201);
+  return json({ token, user: { id, nickname, steamId: null, avatarUrl: null, profileUrl: null, supporterSince: null }, expiresAt: now + SESSION_TTL }, 201);
 }
 
 async function createLobby(request, env, session) {
@@ -199,7 +210,7 @@ async function createLobby(request, env, session) {
   if (!spec) throw new ApiError(400, "INVALID_FORMAT", "Допустимые форматы: 1v1, 2v2 и 5v5.");
   const address = serverAddress(body.serverAddress);
   const map = MAPS.includes(body.map) ? body.map : "Mirage";
-  const region = REGIONS.includes(body.region) ? body.region : "EU North";
+  const region = body.region === "AUTO" ? inferredRegion(request) : REGIONS.includes(body.region) ? body.region : inferredRegion(request);
   const title = String(body.title || "").trim().slice(0, 36);
   const id = randomId();
   const now = Date.now();
@@ -290,6 +301,197 @@ async function serverCapacity(request, env) {
   });
 }
 
+async function steamAuthStart(env, request, session) {
+  const state = randomToken();
+  const stateHash = await sha256(state);
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  await env.DB.prepare(
+    "INSERT INTO steam_auth_states (state_hash, session_id, expires_at) VALUES (?, ?, ?)"
+  ).bind(stateHash, session.id, expiresAt).run();
+
+  const callback = new URL("/api/auth/steam/callback", request.url);
+  callback.searchParams.set("state", state);
+  const realm = new URL(request.url).origin;
+  const params = new URLSearchParams({
+    "openid.ns": "http://specs.openid.net/auth/2.0",
+    "openid.mode": "checkid_setup",
+    "openid.return_to": callback.href,
+    "openid.realm": realm,
+    "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
+    "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select"
+  });
+  return json({ url: STEAM_OPENID_URL + "?" + params.toString() });
+}
+
+async function steamAuthCallback(request, env) {
+  const frontend = String(env.FRONTEND_URL || "https://zmlsaggg.github.io/AimatcheZ/").replace(/\/+$/, "/");
+  const fail = (message) => Response.redirect(frontend + "?steam_error=" + encodeURIComponent(message), 302);
+  try {
+    if (!env.DB) return fail("База данных недоступна.");
+    const url = new URL(request.url);
+    const state = url.searchParams.get("state") || "";
+    if (!state) return fail("Сессия входа Steam не найдена. Повтори вход.");
+    const stateHash = await sha256(state);
+    const stateRow = await env.DB.prepare(
+      "SELECT session_id AS sessionId FROM steam_auth_states WHERE state_hash = ? AND expires_at > ?"
+    ).bind(stateHash, Date.now()).first();
+    if (!stateRow) return fail("Срок авторизации истёк. Повтори вход через Steam.");
+
+    const claimedId = url.searchParams.get("openid.claimed_id") || "";
+    const identity = url.searchParams.get("openid.identity") || "";
+    const endpoint = url.searchParams.get("openid.op_endpoint") || "";
+    const returnTo = url.searchParams.get("openid.return_to") || "";
+    const expectedReturnTo = new URL("/api/auth/steam/callback", request.url);
+    expectedReturnTo.searchParams.set("state", state);
+    const steamMatch = claimedId.match(/^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/);
+    if (!steamMatch || identity !== claimedId || endpoint.replace(/\/$/, "") !== STEAM_OPENID_URL.replace(/\/$/, "") || returnTo !== expectedReturnTo.href) {
+      return fail("Steam вернул некорректные данные авторизации.");
+    }
+
+    const verification = new URLSearchParams();
+    for (const [key, value] of url.searchParams.entries()) {
+      if (key.startsWith("openid.")) verification.set(key, value);
+    }
+    verification.set("openid.mode", "check_authentication");
+    const verified = await fetch(STEAM_OPENID_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: verification.toString()
+    });
+    const verificationText = await verified.text();
+    if (!verified.ok || !/is_valid:true/i.test(verificationText)) return fail("Steam не подтвердил авторизацию.");
+
+    const steamId = steamMatch[1];
+    let steamName = "Steam-" + steamId.slice(-6);
+    let avatarUrl = null;
+    let profileUrl = "https://steamcommunity.com/profiles/" + steamId + "/";
+    if (env.STEAM_API_KEY) {
+      const profileEndpoint = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
+      profileEndpoint.searchParams.set("key", env.STEAM_API_KEY);
+      profileEndpoint.searchParams.set("steamids", steamId);
+      const profileResponse = await fetch(profileEndpoint.href);
+      if (profileResponse.ok) {
+        const profilePayload = await profileResponse.json();
+        const profile = profilePayload?.response?.players?.[0];
+        if (profile?.steamid === steamId) {
+          const cleaned = String(profile.personaname || "").replace(/[^\p{L}\p{N}_ .-]/gu, "").trim().slice(0, 16);
+          if (cleaned.length >= 3) steamName = cleaned;
+          avatarUrl = typeof profile.avatarfull === "string" && profile.avatarfull.startsWith("https://") ? profile.avatarfull : null;
+          profileUrl = typeof profile.profileurl === "string" && profile.profileurl.startsWith("https://") ? profile.profileurl : profileUrl;
+        }
+      }
+    }
+
+    const existing = await env.DB.prepare(
+      "SELECT id FROM sessions WHERE steam_id = ? LIMIT 1"
+    ).bind(steamId).first();
+    const currentSessionId = stateRow.sessionId;
+    const targetSessionId = existing?.id || currentSessionId;
+    if (existing && existing.id !== currentSessionId) {
+      const active = await env.DB.prepare(
+        "SELECT COUNT(*) AS amount FROM lobbies WHERE host_id = ? AND " + ACTIVE
+      ).bind(currentSessionId).first();
+      const joined = await env.DB.prepare(
+        "SELECT COUNT(*) AS amount FROM lobby_players WHERE player_id = ?"
+      ).bind(currentSessionId).first();
+      if (Number(active?.amount || 0) || Number(joined?.amount || 0)) {
+        return fail("Этот Steam уже привязан к другому профилю. Закрой активные лобби и попробуй войти снова.");
+      }
+    }
+
+    const token = randomToken();
+    const now = Date.now();
+    const newHash = await sha256(token);
+    await env.DB.prepare(
+      "UPDATE sessions SET steam_id = ?, nickname = ?, avatar_url = ?, profile_url = ?, token_hash = ?, expires_at = ? WHERE id = ?"
+    ).bind(steamId, steamName, avatarUrl, profileUrl, newHash, now + SESSION_TTL, targetSessionId).run();
+    await env.DB.prepare("DELETE FROM steam_auth_states WHERE state_hash = ?").bind(stateHash).run();
+    return Response.redirect(frontend + "#steam_token=" + encodeURIComponent(token), 302);
+  } catch {
+    return fail("Не удалось завершить вход через Steam. Попробуй ещё раз.");
+  }
+}
+
+async function createSupporterInvoice(request, env, session) {
+  if (!session.steamId) throw new ApiError(403, "STEAM_REQUIRED", "Для привязки Supporter сначала войди через Steam.");
+  if (!env.CRYPTOPAY_API_TOKEN) throw new ApiError(503, "PAYMENTS_NOT_CONFIGURED", "Криптоплатежи пока не подключены.");
+  const body = await readJson(request);
+  const amount = Number(body.amount);
+  if (![3, 5, 10].includes(amount)) throw new ApiError(400, "INVALID_AMOUNT", "Выбери сумму 3, 5 или 10 USDT.");
+  const donationId = randomId();
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO donations (id, session_id, amount_usdt, asset, status, created_at) VALUES (?, ?, ?, 'USDT', 'pending', ?)"
+  ).bind(donationId, session.id, amount, now).run();
+
+  const response = await fetch("https://pay.crypt.bot/api/createInvoice", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "Crypto-Pay-API-Token": env.CRYPTOPAY_API_TOKEN
+    },
+    body: JSON.stringify({
+      currency_type: "crypto",
+      asset: "USDT",
+      amount: String(amount),
+      description: "Добровольная поддержка AimatcheZ — аренда игровых серверов",
+      payload: donationId,
+      expires_in: 3600,
+      allow_comments: false,
+      allow_anonymous: false
+    })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok || !result.result?.invoice_id) {
+    await env.DB.prepare("DELETE FROM donations WHERE id = ? AND status = 'pending'").bind(donationId).run();
+    throw new ApiError(502, "PAYMENT_PROVIDER_ERROR", "Crypto Pay не смог создать счёт. Попробуй позже.");
+  }
+  const invoice = result.result;
+  const paymentUrl = invoice.bot_invoice_url || invoice.mini_app_invoice_url || invoice.web_app_invoice_url;
+  if (!paymentUrl) {
+    await env.DB.prepare("DELETE FROM donations WHERE id = ? AND status = 'pending'").bind(donationId).run();
+    throw new ApiError(502, "PAYMENT_LINK_MISSING", "Провайдер не вернул ссылку на оплату.");
+  }
+  await env.DB.prepare("UPDATE donations SET invoice_id = ? WHERE id = ?").bind(String(invoice.invoice_id), donationId).run();
+  return json({ paymentUrl, invoiceId: String(invoice.invoice_id), amount, asset: "USDT" }, 201);
+}
+
+async function verifyCryptoPaySignature(rawBody, signature, token) {
+  if (!signature || !token) return false;
+  const keyDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  const key = await crypto.subtle.importKey("raw", keyDigest, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody)));
+  const expected = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  if (expected.length !== signature.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  return diff === 0;
+}
+
+async function cryptoPayWebhook(request, env) {
+  if (!env.CRYPTOPAY_API_TOKEN) return json({ ok: false, error: "NOT_CONFIGURED" }, 503);
+  const rawBody = await request.text();
+  const signature = request.headers.get("crypto-pay-api-signature") || "";
+  if (!(await verifyCryptoPaySignature(rawBody, signature, env.CRYPTOPAY_API_TOKEN))) {
+    return json({ ok: false, error: "INVALID_SIGNATURE" }, 401);
+  }
+  let update;
+  try { update = JSON.parse(rawBody); } catch { return json({ ok: false, error: "INVALID_JSON" }, 400); }
+  if (update.update_type !== "invoice_paid") return json({ ok: true, ignored: true });
+  const invoice = update.payload || {};
+  const donationId = String(invoice.payload || "");
+  const invoiceId = String(invoice.invoice_id || "");
+  if (!donationId || !invoiceId || invoice.status !== "paid") return json({ ok: true, ignored: true });
+  const paidAt = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE donations SET status = 'paid', paid_at = ? WHERE id = ? AND invoice_id = ? AND status = 'pending'")
+      .bind(paidAt, donationId, invoiceId),
+    env.DB.prepare("UPDATE sessions SET supporter_since = COALESCE(supporter_since, ?) WHERE id = (SELECT session_id FROM donations WHERE id = ? AND invoice_id = ? AND status = 'paid')")
+      .bind(paidAt, donationId, invoiceId)
+  ]);
+  return json({ ok: true });
+}
+
 async function handle(request, env) {
   if (!env.DB) throw new ApiError(503, "DATABASE_NOT_CONFIGURED", "D1 не подключена. Настрой binding DB в wrangler.toml.");
   const url = new URL(request.url);
@@ -299,14 +501,26 @@ async function handle(request, env) {
   if (path === "/api/health" && method === "GET") {
     await expireLobbies(env);
     const row = await env.DB.prepare("SELECT COUNT(*) AS amount FROM lobbies WHERE " + ACTIVE).first();
-    return json({ ok: true, service: "aimatcheZ-api", mode: "online", activeLobbies: Number(row?.amount || 0) });
+    return json({
+      ok: true,
+      service: "aimatcheZ-api",
+      mode: "online",
+      activeLobbies: Number(row?.amount || 0),
+      steamAuthConfigured: Boolean(env.STEAM_API_KEY),
+      cryptoPayConfigured: Boolean(env.CRYPTOPAY_API_TOKEN),
+      serverProvisioning: "not_configured"
+    });
   }
 
+  if (path === "/api/auth/steam/callback" && method === "GET") return steamAuthCallback(request, env);
+  if (path === "/api/payments/cryptopay/webhook" && method === "POST") return cryptoPayWebhook(request, env);
   if (path === "/api/session" && method === "POST") return createSession(request, env);
   if (path === "/api/lobbies" && method === "GET") return json({ lobbies: await listLobbies(env) });
   if (path === "/api/servers/capacity" && method === "GET") return serverCapacity(request, env);
 
   const session = await requireSession(request, env);
+  if (path === "/api/auth/steam/start" && method === "POST") return steamAuthStart(env, request, session);
+  if (path === "/api/supporter/invoice" && method === "POST") return createSupporterInvoice(request, env, session);
   if (path === "/api/session/me" && method === "GET") return json({ user: session });
   if (path === "/api/session/me" && method === "PATCH") {
     const body = await readJson(request);
@@ -316,7 +530,7 @@ async function handle(request, env) {
       env.DB.prepare("UPDATE lobby_players SET nickname = ? WHERE player_id = ?").bind(nickname, session.id),
       env.DB.prepare("UPDATE lobbies SET host_name = ? WHERE host_id = ? AND " + ACTIVE).bind(nickname, session.id)
     ]);
-    return json({ user: { id: session.id, nickname } });
+    return json({ user: { ...session, nickname } });
   }
   if (path === "/api/lobbies" && method === "POST") return createLobby(request, env, session);
 

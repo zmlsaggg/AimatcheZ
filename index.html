@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e0d">
-  <meta name="description" content="AimatcheZ — матчи сообщества CS2. Создавай лобби 1v1, 2v2 и 5v5, хости собственный сервер и находи соперников.">
+  <meta name="description" content="AimatcheZ — матчи сообщества CS2. Создавай лобби и находи соперников.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="AimatcheZ — Community Matchmaking">
   <meta property="og:description" content="Твои правила. Твой сервер. Твой матч.">
@@ -28,14 +28,15 @@
 
     <nav class="main-nav" aria-label="Основная навигация">
       <a class="nav-link active" href="#matches">Лобби <span class="nav-dot"></span></a>
-      <a class="nav-link" href="#how-it-works">Как это работает</a>
-      <a class="nav-link" href="#rules">Правила</a>
     </nav>
 
     <div class="top-actions">
+      <button class="button-support" id="supporter-open" type="button"><span aria-hidden="true">♥</span><span>Поддержать</span></button>
+      <button class="steam-login-button" id="steam-login-button" type="button"><span class="steam-symbol" aria-hidden="true">S</span> Войти через Steam</button>
       <button class="profile-button" id="profile-button" type="button">
         <span class="avatar avatar-small" id="profile-avatar">И</span>
         <span class="profile-name" id="profile-name">Игрок</span>
+        <span class="supporter-mini" id="profile-supporter-badge" hidden>SUPPORTER</span>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
       </button>
     </div>
@@ -49,7 +50,7 @@
     <section class="hero shell">
       <div class="hero-copy">
         <h1>НЕ ЖДИ МАТЧ.<br><span>СОЗДАЙ ЕГО.</span></h1>
-        <p class="hero-description">Создавай лобби на своём сервере и находи игроков для матча.</p>
+        <p class="hero-description">Создавай матчи и собирай игроков.</p>
         <div class="hero-actions">
           <button class="button button-primary button-large" id="hero-create" type="button">
             Создать лобби
@@ -85,9 +86,9 @@
     </section>
 
     <section class="stats-strip shell" aria-label="Статистика лобби">
-      <div class="stat-item"><span class="stat-label">АКТИВНЫЕ ЛОББИ</span><strong id="stat-lobbies">0</strong><span class="stat-sub">созданы игроками</span></div>
-      <div class="stat-item"><span class="stat-label">ИГРОКИ В ЛОББИ</span><strong id="stat-players">0</strong><span class="stat-sub">уже присоединились</span></div>
-      <div class="stat-item"><span class="stat-label">СЛОТ 5v5</span><strong id="stat-5v5">0<span class="stat-total">/1</span></strong><span class="stat-sub">глобальный лимит</span></div>
+      <div class="stat-item"><span class="stat-label">АКТИВНЫЕ ЛОББИ</span><strong id="stat-lobbies">0</strong></div>
+      <div class="stat-item"><span class="stat-label">ИГРОКИ В ЛОББИ</span><strong id="stat-players">0</strong></div>
+      <div class="stat-item"><span class="stat-label">СЛОТ 5v5</span><strong id="stat-5v5">0<span class="stat-total">/1</span></strong></div>
       <div class="stat-status"><span class="status-orbit"><i></i></span><div><b id="system-status-title">Ожидает подключения API</b><span id="system-status-note">Общие лобби · Синхронизация с сервером</span></div></div>
     </section>
 
@@ -123,7 +124,6 @@
               <div class="empty-icon"><span></span><span></span><span></span><b>+</b></div>
               <div class="empty-kicker">NO MATCHES YET</div>
               <h3>Здесь пока тихо.</h3>
-              <p>Создай первое лобби, укажи свой сервер и дождись соперников.</p>
               <button class="button button-secondary" id="empty-create" type="button">Создать первое лобби <span>↗</span></button>
             </div>
           </div>
@@ -138,13 +138,6 @@
             <div class="global-foot"><span>Занято</span><b id="global-state">0 / 1</b></div>
           </div>
 
-          <div class="side-card rules-card" id="rules">
-            <div class="side-title"><span class="side-icon">⌁</span> ПРАВИЛА ХОСТИНГА</div>
-            <div class="rule-row"><span class="rule-number">01</span><div><b>Твой сервер — твоя ответственность</b><p>Создатель лобби предоставляет адрес игрового сервера.</p></div></div>
-            <div class="rule-row"><span class="rule-number">02</span><div><b>10 слотов на сервер</b><p>Несколько матчей могут использовать один сервер, пока хватает мест.</p></div></div>
-            <div class="rule-row"><span class="rule-number">03</span><div><b>Один глобальный 5v5</b><p>Второе лобби нельзя создать, пока первое активно.</p></div></div>
-          </div>
-
           <div class="side-card capacity-card">
             <div class="side-title"><span class="side-icon">◈</span> РАСПРЕДЕЛЕНИЕ СЛОТОВ</div>
             <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-orange"></i> 1v1</span><b>2 слота</b><span class="capacity-max">× 5 матчей</span></div>
@@ -156,19 +149,8 @@
       </div>
     </section>
 
-    <section class="how-section shell" id="how-it-works">
-      <div class="how-heading">
-        <h2>ТРИ ШАГА. <span>ИГРА НАЧАЛАСЬ.</span></h2>
-      </div>
-      <div class="steps-grid">
-        <article class="step-card"><div class="step-top"><span>01</span><span class="step-icon">＋</span></div><h3>Создай лобби</h3><p>Выбери формат, карту и регион. Укажи адрес своего сервера.</p><div class="step-line"></div></article>
-        <article class="step-card"><div class="step-top"><span>02</span><span class="step-icon">⌘</span></div><h3>Найди игроков</h3><p>Поделись лобби или дождись, пока другие игроки займут свободные места.</p><div class="step-line"></div></article>
-        <article class="step-card"><div class="step-top"><span>03</span><span class="step-icon">↗</span></div><h3>Запускай матч</h3><p>Когда состав собран, подключайтесь к серверу хоста и играйте.</p><div class="step-line"></div></article>
-      </div>
-    </section>
-
     <section class="closing-banner shell">
-      <div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR SERVER. YOUR RULES.</div><h2>СОБЕРИ СВОИХ.</h2><p>Первое лобби отделяет тебя от следующего матча.</p></div>
+      <div><h2>СОБЕРИ СВОИХ.</h2></div>
       <button class="button button-primary button-large" id="closing-create" type="button">Создать лобби <span class="button-arrow">↗</span></button>
       <div class="closing-mark" aria-hidden="true">AZ</div>
     </section>
@@ -180,41 +162,84 @@
 
   <div class="modal-backdrop" id="modal-backdrop" hidden>
     <section class="modal" id="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title" hidden>
-      <div class="modal-head"><div><div class="eyebrow"><span class="eyebrow-line"></span> NEW MATCH / HOST SETUP</div><h2 id="create-title">СОЗДАТЬ <span>ЛОББИ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <div class="modal-head"><div><h2 id="create-title">СОЗДАТЬ <span>ЛОББИ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
       <form id="create-form">
         <div class="form-section">
           <div class="form-section-head"><span class="form-step">01</span><div><b>Выбери формат</b><small>Сколько игроков будет в матче?</small></div></div>
           <div class="format-choice-grid">
             <button class="format-choice selected" data-format="1v1" type="button"><span class="choice-number">01 / 01</span><b>1 <i>vs</i> 1</b><small>2 игрока · 2 слота</small><span class="choice-check">✓</span></button>
             <button class="format-choice" data-format="2v2" type="button"><span class="choice-number">02 / 02</span><b>2 <i>vs</i> 2</b><small>4 игрока · 4 слота</small><span class="choice-check">✓</span></button>
-            <button class="format-choice format-choice-wide" data-format="5v5" type="button"><span class="choice-number">05 / 05</span><b>5 <i>vs</i> 5</b><small>10 игроков · 10 слотов</small><span class="choice-check">✓</span><em>GLOBAL LIMIT · 1</em></button>
+            <button class="format-choice format-choice-wide" data-format="5v5" type="button"><span class="choice-number">05 / 05</span><b>5 <i>vs</i> 5</b><small>10 игроков · 10 слотов</small><span class="choice-check">✓</span></button>
           </div>
           <div class="format-warning" id="format-warning" hidden></div>
         </div>
 
         <div class="form-section">
-          <div class="form-section-head"><span class="form-step">02</span><div><b>Настрой сервер</b><small>Ты выступаешь хостом и предоставляешь сервер.</small></div></div>
-          <div class="form-grid">
-            <label class="field field-full"><span>АДРЕС СЕРВЕРА <i>*</i></span><input id="server-address" name="serverAddress" placeholder="например 123.45.67.89:27015" autocomplete="off" required maxlength="253"><small>IP или домен с портом. Один сервер можно использовать для нескольких матчей.</small></label>
-            <label class="field"><span>КАРТА</span><select id="map-select" name="map"><option>Mirage</option><option>Dust II</option><option>Inferno</option><option>Ancient</option><option>Nuke</option><option>Anubis</option><option>Train</option><option>Ваша карта</option></select></label>
-            <label class="field"><span>РЕГИОН</span><select id="region-select" name="region"><option>EU North</option><option>EU West</option><option>EU East</option><option>Central Europe</option><option>RU</option><option>Other</option></select></label>
-            <label class="field field-full"><span>НАЗВАНИЕ ЛОББИ <small>НЕОБЯЗАТЕЛЬНО</small></span><input id="lobby-title" name="title" placeholder="Например: вечерний Mirage" maxlength="36"></label>
+          <div class="form-section-head"><span class="form-step">02</span><div><b>Игровой сервер</b></div></div>
+          <div class="server-mode-grid">
+            <button class="server-mode-card server-mode-auto selected" type="button" disabled aria-pressed="true">
+              <span class="server-mode-kicker">AUTO</span><b>Автоматически</b><small>Провайдер серверов пока не подключён</small><span class="server-mode-badge">СКОРО</span>
+            </button>
+            <button class="server-mode-card" data-server-mode="manual" type="button" aria-pressed="false">
+              <span class="server-mode-kicker">HOST</span><b>Свой сервер</b><small>Указать готовый CS2-сервер</small><span class="server-mode-arrow">↗</span>
+            </button>
+          </div>
+          <p class="server-provider-note" id="server-provider-note">Автовыделение появится после подключения игрового хостинга. Пока можно использовать свой сервер.</p>
+          <div class="form-grid manual-server-fields" id="manual-server-fields" hidden>
+            <label class="field field-full"><span>АДРЕС СВОЕГО СЕРВЕРА <i>*</i></span><input id="server-address" name="serverAddress" placeholder="IP:PORT, например 123.45.67.89:27015" autocomplete="off" maxlength="253"><small>Ручной режим для уже работающего игрового сервера.</small></label>
           </div>
         </div>
 
+        <div class="form-section picker-section">
+          <div class="form-section-head"><span class="form-step">03</span><div><b>Карта</b></div></div>
+          <select id="map-select" name="map" class="native-picker-hidden" aria-hidden="true" tabindex="-1">
+            <option>Mirage</option><option>Dust II</option><option>Inferno</option><option>Ancient</option><option>Nuke</option><option>Anubis</option><option>Train</option><option>Ваша карта</option>
+          </select>
+          <div class="map-picker" id="map-picker" role="group" aria-label="Карта CS2">
+            <button class="map-tile map-mirage selected" data-map="Mirage" type="button" aria-pressed="true"><span class="map-art"></span><b>Mirage</b><small>CLASSIC</small></button>
+            <button class="map-tile map-dust" data-map="Dust II" type="button" aria-pressed="false"><span class="map-art"></span><b>Dust II</b><small>DESERT</small></button>
+            <button class="map-tile map-inferno" data-map="Inferno" type="button" aria-pressed="false"><span class="map-art"></span><b>Inferno</b><small>ITALY</small></button>
+            <button class="map-tile map-ancient" data-map="Ancient" type="button" aria-pressed="false"><span class="map-art"></span><b>Ancient</b><small>RUINS</small></button>
+            <button class="map-tile map-nuke" data-map="Nuke" type="button" aria-pressed="false"><span class="map-art"></span><b>Nuke</b><small>INDUSTRIAL</small></button>
+            <button class="map-tile map-anubis" data-map="Anubis" type="button" aria-pressed="false"><span class="map-art"></span><b>Anubis</b><small>ANCIENT CITY</small></button>
+            <button class="map-tile map-train" data-map="Train" type="button" aria-pressed="false"><span class="map-art"></span><b>Train</b><small>RAIL YARD</small></button>
+            <button class="map-tile map-custom" data-map="Ваша карта" type="button" aria-pressed="false"><span class="map-art"></span><b>Своя карта</b><small>OTHER</small></button>
+          </div>
+        </div>
+
+        <div class="form-section picker-section">
+          <div class="form-section-head"><span class="form-step">04</span><div><b>Регион</b></div></div>
+          <select id="region-select" name="region" class="native-picker-hidden" aria-hidden="true" tabindex="-1">
+            <option value="AUTO" selected>Авто</option><option value="RU">RU</option><option value="EU North">EU North</option><option value="EU West">EU West</option><option value="EU East">EU East</option><option value="Central Europe">Central Europe</option><option value="Other">Other</option>
+          </select>
+          <div class="region-picker" id="region-picker" role="group" aria-label="Регион сервера">
+            <button class="region-tile region-auto selected" data-region="AUTO" type="button" aria-pressed="true"><span class="region-glyph">⌖</span><span><b>Авто</b><small>По стране подключения</small></span><i>РЕКОМЕНДУЕМ</i></button>
+            <button class="region-tile" data-region="RU" type="button" aria-pressed="false"><span class="region-glyph">RU</span><span><b>Россия</b><small>При наличии доступного узла</small></span></button>
+            <button class="region-tile" data-region="EU North" type="button" aria-pressed="false"><span class="region-glyph">N</span><span><b>Север Европы</b><small>Скандинавия и Балтика</small></span></button>
+            <button class="region-tile" data-region="EU West" type="button" aria-pressed="false"><span class="region-glyph">W</span><span><b>Запад Европы</b><small>Западные узлы</small></span></button>
+            <button class="region-tile" data-region="EU East" type="button" aria-pressed="false"><span class="region-glyph">E</span><span><b>Восток Европы</b><small>Польша и соседи</small></span></button>
+            <button class="region-tile" data-region="Central Europe" type="button" aria-pressed="false"><span class="region-glyph">C</span><span><b>Центр Европы</b><small>Центральные узлы</small></span></button>
+            <button class="region-tile" data-region="Other" type="button" aria-pressed="false"><span class="region-glyph">+</span><span><b>Другой</b><small>Другие локации</small></span></button>
+          </div>
+          <p class="region-hint">Авто выбирает предпочтительный регион по стране IP. Точный пинг можно подтвердить только после подключения реальных игровых узлов.</p>
+        </div>
+
+        <div class="form-grid lobby-name-grid">
+          <label class="field field-full"><span>НАЗВАНИЕ ЛОББИ <small>НЕОБЯЗАТЕЛЬНО</small></span><input id="lobby-title" name="title" placeholder="Например: вечерний Mirage" maxlength="36"></label>
+        </div>
+
         <div class="reservation-preview">
-          <div><span class="preview-kicker">SERVER RESERVATION</span><b id="reservation-format">1v1 <span>·</span> 2 слота</b></div>
+          <div><span class="preview-kicker">RESERVED SLOTS</span><b id="reservation-format">1v1 <span>·</span> 2 слота</b></div>
           <div class="reservation-slots" id="reservation-slots" aria-label="2 слота будут зарезервированы"><i class="reserved"></i><i class="reserved"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="reservation-note" id="reservation-note">Будет зарезервировано 2 из 10 слотов на этом сервере.</div>
+          <div class="reservation-note" id="reservation-note">Слоты будут зарезервированы в общей базе.</div>
         </div>
         <div class="form-error" id="create-error" role="alert" hidden></div>
-        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Опубликовать лобби <span>↗</span></button></div>
-        <p class="modal-disclaimer">Лобби будет опубликовано в общей базе и станет видно всем посетителям. Сервер не запускается автоматически: его предоставляет хост.</p>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" id="publish-lobby" type="submit" disabled>Опубликовать лобби <span>↗</span></button></div>
       </form>
     </section>
 
     <section class="modal modal-compact" id="join-modal" role="dialog" aria-modal="true" aria-labelledby="join-title" hidden>
-      <div class="modal-head"><div><div class="eyebrow"><span class="eyebrow-line"></span> JOIN MATCH / PLAYER</div><h2 id="join-title">ВОЙТИ В <span>ЛОББИ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <div class="modal-head"><div><h2 id="join-title">ВОЙТИ В <span>ЛОББИ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
       <div id="join-summary" class="join-summary"></div>
       <form id="join-form">
         <div class="form-grid">
@@ -226,13 +251,34 @@
     </section>
 
     <section class="modal modal-compact" id="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title" hidden>
-      <div class="modal-head"><div><div class="eyebrow"><span class="eyebrow-line"></span> PLAYER IDENTITY</div><h2 id="profile-title">ТВОЙ <span>НИКНЕЙМ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <div class="modal-head"><div><h2 id="profile-title">ПРОФИЛЬ <span>ИГРОКА.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <div class="account-status">
+        <span class="account-status-dot" id="steam-status-dot"></span>
+        <span id="steam-account-status">Steam не подключён</span>
+        <span class="supporter-status" id="supporter-status" hidden>SUPPORTER</span>
+      </div>
+      <button class="steam-connect-wide" id="profile-steam-login" type="button"><span class="steam-symbol" aria-hidden="true">S</span> Войти через Steam</button>
       <form id="profile-form">
         <label class="field field-full"><span>ИГРОВОЙ НИКНЕЙМ</span><input id="nickname-input" maxlength="16" minlength="3" placeholder="От 3 до 16 символов" autocomplete="nickname" required></label>
         <div class="form-error" id="profile-error" role="alert" hidden></div>
         <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Сохранить <span>↗</span></button></div>
       </form>
-      <p class="modal-disclaimer">Используется анонимная браузерная сессия. Для переноса профиля между устройствами позже можно добавить полноценную авторизацию.</p>
+
+    </section>
+    <section class="modal modal-compact supporter-modal" id="supporter-modal" role="dialog" aria-modal="true" aria-labelledby="supporter-title" hidden>
+      <div class="modal-head"><div><h2 id="supporter-title">ПОДДЕРЖАТЬ <span>AIMATCHEZ.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <div class="supporter-intro">
+        <span class="supporter-emblem">AZ</span>
+        <div><b>Supporter</b><p>Добровольный взнос на аренду и поддержку игровых серверов. Значок появится после подтверждения оплаты.</p></div>
+      </div>
+      <div class="support-amounts" role="group" aria-label="Сумма поддержки">
+        <button type="button" data-support-amount="3"><b>3</b><span>USDT</span></button>
+        <button type="button" data-support-amount="5" class="selected"><b>5</b><span>USDT</span><i>ПОПУЛЯРНОЕ</i></button>
+        <button type="button" data-support-amount="10"><b>10</b><span>USDT</span></button>
+      </div>
+      <div class="supporter-payment-note" id="supporter-payment-note">Войди через Steam, чтобы привязать поддержку к профилю.</div>
+      <div class="form-error" id="supporter-error" role="alert" hidden></div>
+      <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Закрыть</button><button class="button button-primary" id="supporter-pay" type="button">Поддержать · 5 USDT <span>↗</span></button></div>
     </section>
   </div>
 
