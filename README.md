@@ -1,6 +1,6 @@
 # AimatcheZ
 
-**Free community matchmaking for CS2.** Ranked 1v1 and 2v2 ladders, Steam sign-in, community-hosted server pool, and direct Steam connect links.
+**Free multi-game matchmaking.** Standoff 2, Mobile Legends, Brawl Stars, CS 1.6, and CS2 lobbies with player rosters, private room details, and separate per-game ratings.
 
 The frontend is a static GitHub Pages site. The API runs on Cloudflare Workers and stores sessions, lobbies, server nodes, and ratings in Cloudflare D1.
 
@@ -15,6 +15,25 @@ The frontend is a static GitHub Pages site. The API runs on Cloudflare Workers a
 - A lobby invitation can be copied as a URL and shared with a friend.
 - Lobby reservations expire after six hours unless the host closes the lobby earlier.
 
+## Multi-game matchmaking
+
+The main **Дисциплины** section adds independent lobbies for five games without requiring AimatcheZ to own every game's infrastructure.
+
+| Game | How the match is hosted | Current first-version behavior |
+| --- | --- | --- |
+| Standoff 2 | Official game servers | Participants create a Private Match in the game; the host publishes its code in the AimatcheZ lobby. |
+| Mobile Legends | Official game servers | Participants create a Custom Room; the host publishes its room ID and password. |
+| Brawl Stars | Official game servers | Participants use Friendly Battle. A room code or an in-game invitation note can be shared with lobby members. |
+| Counter-Strike 1.6 | Player/community dedicated server | The host supplies a reachable server address and optional password. A managed AimatcheZ CS 1.6 pool is not provisioned yet. |
+| Counter-Strike 2 | Player-hosted Dedicated Server | Steam sign-in is required. The host supplies the public IP:PORT of a running CS2 Dedicated Server. The website does not yet install or launch the server on the player's PC. |
+
+Mobile game rooms are **not created automatically through private game APIs**. AimatcheZ handles finding opponents, team slots, invitations, room-code privacy, result confirmations, and ratings. The actual private room must be created inside the relevant game.
+
+Room codes, passwords, and server addresses are returned only to the lobby host and participants. Public visitors can see that the room is ready but cannot read its join details. Lobbies expire after six hours.
+
+Each game and format has its own Elo rating. Results are applied only after every participant confirms the same winning team. This is participant consensus, not an official game-server result feed or anti-cheat verification.
+
+The original CS2 community-server pool and its /api/lobbies flow remain available below as a separate server-based matchmaking path.
 ## Managed free CS2 server (PingLess)
 
 AimatcheZ can use one remotely hosted CS2 server instead of asking players to contribute servers. The Worker controls it through PingLess' Pterodactyl-compatible client API. The API token is stored only as a Cloudflare Worker secret.
@@ -98,6 +117,15 @@ This is a first ladder implementation, **not a FACEIT-equivalent anti-cheat or s
 
 | Method | Route | Auth | Purpose |
 | --- | --- | --- | --- |
+| GET | `/api/game-catalog` | No | Supported disciplines and their room setup instructions |
+| GET | `/api/game-lobbies` | Optional bearer | List public multi-game lobbies; room details are visible only to participants |
+| POST | `/api/game-lobbies` | Bearer | Create a Standoff 2, Mobile Legends, Brawl Stars, CS 1.6, or CS2 lobby |
+| POST | `/api/game-lobbies/:id/join` | Bearer | Join Team A or Team B in a multi-game lobby |
+| POST | `/api/game-lobbies/:id/room` | Bearer + Host | Publish private room code or dedicated server address to participants |
+| POST | `/api/game-lobbies/:id/leave` | Bearer | Leave a multi-game lobby |
+| POST | `/api/game-lobbies/:id/close` | Bearer + Host | Close a multi-game lobby |
+| POST | `/api/game-lobbies/:id/result` | Bearer + Participant | Confirm a game result and update the game-specific Elo |
+| GET | `/api/game-ladder?game=standoff2&format=1v1` | No | Per-game, per-format leaderboard |
 | GET | `/api/health` | No | API, database, and community pool health |
 | POST | `/api/session` | No | Create an anonymous browser session before Steam linking |
 | POST | `/api/auth/steam/start` | Bearer | Begin Steam OpenID login |
@@ -148,9 +176,11 @@ The Worker allows `http://localhost:5173` by default. For another development or
 
 - `index.html` — page structure and dialogs.
 - `styles.css` — responsive visual system.
-- `app.js` — API client, matchmaking, invitations, connect links, and ladder UI.
+- `app.js` — original CS2 community matchmaking and profile UI.
+- `games.js` — multi-game catalog, lobbies, private room details, invitations, and result confirmations.
 - `config.js` — public Worker URL; no secrets.
-- `worker/src/index.js` — Cloudflare Worker API.
+- `worker/src/index.js` — Cloudflare Worker API and route dispatch.
+- `worker/src/game-lobbies.js` — multi-game lobby, room-sharing, result consensus, and Elo logic.
 - `worker/migrations/` — D1 schema, triggers, and incremental migrations.
 - `worker/wrangler.toml` — Worker and D1 binding.
 - `server-agent/` — GameDig heartbeat agent for volunteer CS2 servers.
