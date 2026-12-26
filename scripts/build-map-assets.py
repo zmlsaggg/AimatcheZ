@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+import time
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from PIL import Image, ImageOps
@@ -26,6 +28,45 @@ MAPS = {
     "anubis": "de_anubis_png.png",
     "train": "de_train_png.png",
 }
+RETRYABLE_HTTP_CODES = {408, 429, 500, 502, 503, 504}
+MAX_ATTEMPTS = 6
+
+
+def download_image(url: str) -> bytes:
+    request = Request(
+        url,
+        headers={"User-Agent": "AimatcheZ-map-assets/1.1"},
+    )
+
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            with urlopen(request, timeout=30) as response:
+                return response.read()
+        except HTTPError as error:
+            if error.code not in RETRYABLE_HTTP_CODES or attempt == MAX_ATTEMPTS:
+                raise
+            retry_after = error.headers.get("Retry-After")
+            try:
+                delay = float(retry_after) if retry_after else 2 ** (attempt - 1)
+            except ValueError:
+                delay = 2 ** (attempt - 1)
+            delay = min(max(delay, 1), 30)
+            print(
+                f"Temporary HTTP {error.code} while downloading {url}; "
+                f"retry {attempt}/{MAX_ATTEMPTS - 1} in {delay:.0f}s."
+            )
+            time.sleep(delay)
+        except URLError as error:
+            if attempt == MAX_ATTEMPTS:
+                raise
+            delay = min(2 ** (attempt - 1), 30)
+            print(
+                f"Temporary network error while downloading {url}: {error}; "
+                f"retry {attempt}/{MAX_ATTEMPTS - 1} in {delay}s."
+            )
+            time.sleep(delay)
+
+    raise RuntimeError(f"Could not download {url} after {MAX_ATTEMPTS} attempts")
 
 
 def main() -> None:
@@ -34,12 +75,7 @@ def main() -> None:
 
     for map_name, source_file in MAPS.items():
         url = SOURCE_ROOT + source_file
-        request = Request(
-            url,
-            headers={"User-Agent": "AimatcheZ-map-assets/1.0"},
-        )
-        with urlopen(request, timeout=30) as response:
-            original = response.read()
+        original = download_image(url)
 
         with Image.open(BytesIO(original)) as image:
             image = ImageOps.fit(
