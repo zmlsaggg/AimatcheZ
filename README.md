@@ -23,7 +23,7 @@ AimatcheZ can use one remotely hosted CS2 server instead of asking players to co
 
 1. Create a free account at https://pingless.org/ and create a **Counter-Strike 2** server in a European location.
 2. Allow the first installation to finish and start the server once from the PingLess panel. Make sure its state is **Running**.
-3. Check storage before installation. PingLess' public support page describes a 10 GB base storage allocation and upgrades using earned credits; CS2 server files can require roughly 35 GB. Increase the free storage allocation with legitimately earned credits until the installation fits. Do not automate AFK, advertising, referrals, or credit earning; PingLess prohibits that.
+3. Check storage before installation. PingLess' public support page describes a 10 GB base storage allocation and upgrades using earned credits; CS2 server installation needs roughly 60–70 GB of free disk in current setup guides. Increase the free storage allocation with legitimately earned credits to at least 70 GB before installing; PingLess' 10 GB base quota is not enough on its own. Do not automate AFK, advertising, referrals, or credit earning; PingLess prohibits that.
 4. In the PingLess account panel, create a client API key that has permission to read the server, send console commands, use power controls, and renew the server. Copy the secret token when it is shown; it cannot be retrieved later.
 5. Copy the server identifier shown in the panel/API and the exact game connection address in `IP:PORT` form.
 6. In Cloudflare Dashboard → Workers & Pages → `aimatcheZ-api` → Settings → Variables and Secrets, add:
@@ -43,7 +43,7 @@ If PingLess asks for a Steam Game Server Login Token, create one for app ID `730
 - A Cloudflare scheduled trigger calls PingLess' server renewal API daily to stay within its 48-hour free-server renewal window.
 - If PingLess is not configured, AimatcheZ continues using the volunteer community pool below.
 
-**Free-tier caveat:** PingLess is a shared free service with no uptime guarantee. Its terms allow resource limits and suspension for inactivity or excess use. The API integration automates server control, not the provider's resource upgrades. The server must have enough disk to finish installing CS2 before matchmaking can use it.
+**Free-tier caveat:** PingLess is a shared free service with no uptime guarantee. Its terms allow resource limits and suspension for inactivity or excess use. The API integration automates server control, not the provider's resource upgrades. The server must have at least about 70 GB of available disk to finish installing CS2 before matchmaking can use it. If the free-credit store cannot raise the allocation that far, this provider cannot host the CS2 build on its current free tier.
 
 ## Free server pool
 
