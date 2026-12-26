@@ -53,7 +53,7 @@ The server must already be running the map selected by the player. Region select
 
 ## Map card imagery
 
-The map picker uses lazy-loaded Counter-Strike 2 in-game screenshots from [MurkyYT/cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons), pinned to a specific source revision. That project notes that map icons, screenshots, radars, and overview data are Valve Corporation property; the project is not affiliated with or endorsed by Valve. The source project's README requests a link back as appreciated credit.
+The map picker uses lazy-loaded Counter-Strike 2 in-game screenshots from [MurkyYT/cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons), pinned to a specific source revision. The Pages workflow resizes and converts them to local WebP assets before upload. That project notes that map icons, screenshots, radars, and overview data are Valve Corporation property; the project is not affiliated with or endorsed by Valve. The source project's README requests a link back as appreciated credit. For local preview, run `python -m pip install Pillow` and `python scripts/build-map-assets.py` before starting the static server.
 
 ## Rating and match results
 
