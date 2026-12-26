@@ -304,7 +304,7 @@ async function serverCapacity(request, env) {
 }
 
 async function steamAuthStart(env, request, session) {
-  if (!env.STEAM_API_KEY) throw new ApiError(503, "STEAM_NOT_CONFIGURED", "Добавь STEAM_API_KEY в секреты Cloudflare Worker, чтобы включить вход и аватарки Steam.");
+  // Steam OpenID itself is keyless; the Worker verifies its signed assertion with Steam.
   const state = randomToken();
   const stateHash = await sha256(state);
   const now = Date.now();
@@ -326,6 +326,68 @@ async function steamAuthStart(env, request, session) {
     "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select"
   });
   return json({ url: STEAM_OPENID_URL + "?" + params.toString() });
+}
+
+function decodeXmlValue(value) {
+  return String(value || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .trim();
+}
+
+function steamXmlTag(xml, tag) {
+  const match = xml.match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">", "i"));
+  return match ? decodeXmlValue(match[1]) : "";
+}
+
+async function fetchSteamPublicProfile(steamId) {
+  const profileUrl = "https://steamcommunity.com/profiles/" + steamId + "/";
+  const fallback = {
+    steamName: "Steam-" + steamId.slice(-6),
+    avatarUrl: null,
+    profileUrl
+  };
+
+  try {
+    const xmlUrl = new URL(profileUrl);
+    xmlUrl.searchParams.set("xml", "1");
+    const response = await fetch(xmlUrl.href, {
+      headers: { "accept": "application/xml,text/xml;q=0.9,*/*;q=0.5" },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return fallback;
+
+    const xml = await response.text();
+    if (xml.length > 256_000 || !/<profile[\s>]/i.test(xml)) return fallback;
+
+    const returnedSteamId = steamXmlTag(xml, "steamID64");
+    if (returnedSteamId && returnedSteamId !== steamId) return fallback;
+
+    const rawName = steamXmlTag(xml, "steamID");
+    const cleanedName = rawName.replace(/[^\p{L}\p{N}_ .-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16);
+    const rawAvatar = steamXmlTag(xml, "avatarFull") || steamXmlTag(xml, "avatarMedium") || "";
+    let avatarUrl = null;
+    try {
+      const parsed = new URL(rawAvatar);
+      if (parsed.protocol === "https:" && (parsed.hostname === "steamstatic.com" || parsed.hostname.endsWith(".steamstatic.com"))) {
+        avatarUrl = parsed.href;
+      }
+    } catch { /* Missing or private profile avatar. */ }
+
+    return {
+      steamName: cleanedName.length >= 3 ? cleanedName : fallback.steamName,
+      avatarUrl,
+      profileUrl
+    };
+  } catch {
+    // Steam's community XML is a legacy, best-effort profile source. Login still succeeds
+    // when Valve rate-limits it or the player hides profile details.
+    return fallback;
+  }
 }
 
 async function steamAuthCallback(request, env) {
@@ -369,25 +431,10 @@ async function steamAuthCallback(request, env) {
     if (!verified.ok || !/is_valid:true/i.test(verificationText)) return fail("Steam не подтвердил авторизацию.");
 
     const steamId = steamMatch[1];
-    let steamName = "Steam-" + steamId.slice(-6);
-    let avatarUrl = null;
-    let profileUrl = "https://steamcommunity.com/profiles/" + steamId + "/";
-    if (env.STEAM_API_KEY) {
-      const profileEndpoint = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
-      profileEndpoint.searchParams.set("key", env.STEAM_API_KEY);
-      profileEndpoint.searchParams.set("steamids", steamId);
-      const profileResponse = await fetch(profileEndpoint.href);
-      if (profileResponse.ok) {
-        const profilePayload = await profileResponse.json();
-        const profile = profilePayload?.response?.players?.[0];
-        if (profile?.steamid === steamId) {
-          const cleaned = String(profile.personaname || "").replace(/[^\p{L}\p{N}_ .-]/gu, "").trim().slice(0, 16);
-          if (cleaned.length >= 3) steamName = cleaned;
-          avatarUrl = typeof profile.avatarfull === "string" && profile.avatarfull.startsWith("https://") ? profile.avatarfull : null;
-          profileUrl = typeof profile.profileurl === "string" && profile.profileurl.startsWith("https://") ? profile.profileurl : profileUrl;
-        }
-      }
-    }
+    const steamProfile = await fetchSteamPublicProfile(steamId);
+    const steamName = steamProfile.steamName;
+    const avatarUrl = steamProfile.avatarUrl;
+    const profileUrl = steamProfile.profileUrl;
 
     const existing = await env.DB.prepare(
       "SELECT id FROM sessions WHERE steam_id = ? LIMIT 1"
@@ -519,7 +566,8 @@ async function handle(request, env) {
       service: "aimatcheZ-api",
       mode: "online",
       activeLobbies: Number(row?.amount || 0),
-      steamAuthConfigured: Boolean(env.STEAM_API_KEY),
+      steamAuthConfigured: true,
+      steamProfileSource: "public_profile_xml_optional",
       cryptoPayConfigured: Boolean(env.CRYPTOPAY_API_TOKEN),
       serverProvisioning: "not_configured"
     });
