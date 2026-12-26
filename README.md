@@ -23,7 +23,7 @@ The main **Дисциплины** section adds independent lobbies for five game
 | --- | --- | --- |
 | Standoff 2 | Official game servers | Participants create a Private Match in the game; the host publishes its code in the AimatcheZ lobby. |
 | Mobile Legends | Official game servers | Participants create a Custom Room; the host publishes its room ID and password. |
-| Brawl Stars | Official game servers | Participants use Friendly Battle. A room code or an in-game invitation note can be shared with lobby members. |
+| Brawl Stars | Official game servers | The host creates Friendly Battle and invites players from Friends/Club in the game. AimatcheZ records who was invited. Team Code/QR belongs to the separate Team Up feature, not Friendly Battle. |
 | Counter-Strike 1.6 | Player/community dedicated server | The host supplies a reachable server address and optional password. A managed AimatcheZ CS 1.6 pool is not provisioned yet. |
 | Counter-Strike 2 | Player-hosted Dedicated Server | Steam sign-in is required. The host supplies the public IP:PORT of a running CS2 Dedicated Server. The website does not yet install or launch the server on the player's PC. |
 
