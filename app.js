@@ -190,9 +190,11 @@
     const title = lobby.title || (lobby.format + ' · ' + lobby.map);
     const serverStarting = lobby.serverState === 'starting';
     const serverFailed = lobby.serverState === 'failed';
-    const status = full
-      ? serverStarting ? 'СЕРВЕР ЗАПУСКАЕТСЯ' : serverFailed ? 'СЕРВЕР НЕДОСТУПЕН' : 'СОСТАВ СОБРАН'
-      : 'ИЩУТ ИГРОКОВ';
+    const status = serverFailed
+      ? 'СЕРВЕР НЕДОСТУПЕН'
+      : serverStarting
+        ? 'СЕРВЕР ЗАПУСКАЕТСЯ'
+        : full ? 'СОСТАВ СОБРАН' : 'ИЩУТ ИГРОКОВ';
     const hostAvatar = avatarMarkup(lobby.hostAvatarUrl, lobby.hostName.trim().charAt(0).toLocaleUpperCase('ru-RU') || 'H');
     const hostSupporter = lobby.hostSupporterSince ? '<span class="supporter-mark" title="Поддерживает проект">★ SUPPORTER</span>' : '';
     const connectMarkup = full && ownPlayer && !serverStarting && !serverFailed
