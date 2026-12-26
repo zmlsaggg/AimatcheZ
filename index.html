@@ -297,7 +297,8 @@
       <form id="server-node-form">
         <div id="server-node-inputs">
           <label class="field field-full"><span>НАЗВАНИЕ УЗЛА</span><input id="server-node-name" maxlength="32" placeholder="Например, Frankfurt public node"></label>
-          <label class="field field-full"><span>АДРЕС CS2-СЕРВЕРА <i>*</i></span><input id="server-node-address" required placeholder="IP или домен:порт" autocomplete="off"></label>
+          <label class="field field-full"><span>АДРЕС ДЛЯ ПОДКЛЮЧЕНИЯ <i>*</i></span><input id="server-node-address" required placeholder="IP или домен:порт" autocomplete="off"></label>
+          <label class="field field-full"><span>QUERY PORT <small>НЕОБЯЗАТЕЛЬНО</small></span><input id="server-node-query-port" inputmode="numeric" pattern="[0-9]{1,5}" placeholder="Если отличается от порта подключения"><small>Для FSHOST возьми Query Port из Connection info.</small></label>
           <label class="field field-full"><span>РЕГИОН</span><select id="server-node-region"><option value="AUTO">Определить автоматически</option><option value="RU">Россия</option><option value="EU North">Север Европы</option><option value="EU West">Запад Европы</option><option value="EU East">Восток Европы</option><option value="Central Europe">Центральная Европа</option><option value="Other">Другой</option></select></label>
           <label class="field field-full"><span>СЛОТОВ В СЕРВЕРЕ</span><select id="server-node-slots"><option value="14">14 слотов</option><option value="12">12 слотов</option><option value="10">10 слотов</option><option value="8">8 слотов</option><option value="6">6 слотов</option><option value="4">4 слота</option><option value="2">2 слота</option></select></label>
           <div class="form-error" id="server-node-error" role="alert" hidden></div>
