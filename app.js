@@ -53,19 +53,20 @@
   function setConnection(status) {
     const label = $('#connection-state');
     const dot = $('.pulse-dot');
-    if (!label || !dot) return;
     const values = {
       connecting: 'CONNECTING',
       online: 'ONLINE API',
       offline: API_BASE ? 'API OFFLINE' : 'API NOT SET'
     };
-    label.textContent = values[status] || values.offline;
-    dot.style.background = status === 'online' ? 'var(--lime)' : status === 'connecting' ? 'var(--orange)' : '#68746b';
-    dot.style.boxShadow = status === 'online' ? '0 0 10px rgba(200,243,106,.55)' : 'none';
+    if (label) label.textContent = values[status] || values.offline;
+    if (dot) {
+      dot.style.background = status === 'online' ? 'var(--lime)' : status === 'connecting' ? 'var(--orange)' : '#68746b';
+      dot.style.boxShadow = status === 'online' ? '0 0 10px rgba(200,243,106,.55)' : 'none';
+    }
     const title = $('#system-status-title');
     const note = $('#system-status-note');
     if (title) title.textContent = status === 'online' ? 'Матчмейкинг онлайн' : status === 'connecting' ? 'Подключение к матчмейкингу' : 'Backend не подключён';
-    if (note) note.textContent = status === 'online' ? 'Общие лобби · Синхронизация каждые 5 сек.' : status === 'connecting' ? 'Подключение к общей базе данных' : 'Настрой API Worker, чтобы включить общие лобби';
+    if (note) note.textContent = status === 'online' ? 'Общие лобби · Обновление каждые 15 сек.' : status === 'connecting' ? 'Подключение к общей базе данных' : 'Настрой API Worker, чтобы включить общие лобби';
   }
 
   function updateProfileUI() {
