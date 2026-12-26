@@ -711,7 +711,10 @@
       await Promise.all([refreshServerPool(), refreshLeaderboard()]);
       if (!state.online) return;
       if (pollTimer) window.clearInterval(pollTimer);
-      pollTimer = window.setInterval(refreshLobbies, POLL_INTERVAL);
+      pollTimer = window.setInterval(() => {
+        refreshLobbies();
+        refreshServerPool();
+      }, POLL_INTERVAL);
     } catch (error) {
       state.online = false;
       setConnection('offline');
