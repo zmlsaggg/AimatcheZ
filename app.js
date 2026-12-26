@@ -591,6 +591,7 @@
       const body = {
         name: $('#server-node-name').value.trim(),
         serverAddress: $('#server-node-address').value.trim(),
+        queryPort: $('#server-node-query-port').value.trim() ? Number($('#server-node-query-port').value.trim()) : null,
         region: $('#server-node-region').value,
         maxPlayers: Number($('#server-node-slots').value)
       };
@@ -600,6 +601,7 @@
         '$env:AIMATCHEZ_SERVER_ID = "' + result.server.id + '"',
         '$env:AIMATCHEZ_NODE_TOKEN = "' + result.agentToken + '"',
         '$env:AIMATCHEZ_SERVER_ADDRESS = "' + result.server.serverAddress + '"',
+        '$env:AIMATCHEZ_SERVER_QUERY_PORT = "' + result.server.queryPort + '"',
         'npm install',
         'npm start'
       ];
