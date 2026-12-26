@@ -138,7 +138,7 @@ function databaseError(error) {
 
 async function optionalSession(request, env) {
   const authorization = request.headers.get("authorization") || "";
-  const match = authorization.match(/^Bearer\\s+([A-Za-z0-9_-]{32,})$/);
+  const match = authorization.match(/^Bearer\s+([A-Za-z0-9_-]{32,})$/);
   if (!match) return null;
   const tokenHash = await sha256(match[1]);
   return env.DB.prepare(
@@ -214,21 +214,22 @@ async function listLobbies(env, viewerId = null) {
     "SELECT lobby_id AS lobbyId, winner_team AS winnerTeam, status, resolved_at AS resolvedAt, (SELECT COUNT(*) FROM match_result_votes v WHERE v.lobby_id = match_results.lobby_id) AS votes FROM match_results WHERE lobby_id IN (SELECT id FROM lobbies WHERE " + ACTIVE + ")"
   ).all();
   const resultByLobby = new Map((results.results || []).map((item) => [item.lobbyId, item]));
-  return lobbies.map((lobby) => {
-    const matchResult = resultByLobby.get(lobby.id);
-    return {
-      ...lobby,
-      players: byLobby.get(lobby.id) || [],
-      ...(matchResult ? { matchResult: { ...matchResult, required: lobby.playerLimit } } : {})
+  return lobbies.map((row) => {
+    const matchResult = resultByLobby.get(row.id);
+    const lobby = {
+      ...row,
+      players: byLobby.get(row.id) || [],
+      ...(matchResult ? { matchResult: { ...matchResult, required: row.playerLimit } } : {})
     };
     const isParticipant = Boolean(viewerId) &&
       (lobby.hostId === viewerId || lobby.players.some((player) => player.id === viewerId));
-    const password = isParticipant ? String(lobby.serverPassword || "") : "";
+    const password = isParticipant ? String(row.serverPassword || "") : "";
     lobby.connectUrl = "steam://connect/" + lobby.serverAddress + (password ? "/" + password : "");
     if (isParticipant) {
       lobby.connectCommand = "connect " + lobby.serverAddress + (password ? "; password " + password : "");
     }
     delete lobby.serverPassword;
+    delete lobby.serverKey;
     return lobby;
   });
 }
@@ -478,7 +479,7 @@ function pinglessServerId(env) {
 }
 
 async function pinglessRequest(env, path, options = {}) {
-  const base = String(env.PINGLESS_API_BASE || "https://dash.pingless.org").replace(/\\/+$/, "");
+  const base = String(env.PINGLESS_API_BASE || "https://dash.pingless.org").replace(/\/+$/, "");
   const headers = {
     accept: "application/json",
     authorization: "Bearer " + env.PINGLESS_API_TOKEN,
