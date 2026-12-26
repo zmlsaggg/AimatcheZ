@@ -193,18 +193,59 @@ async function listGameLobbies(env, viewerId, gameFilter) {
   if (gameId && !GAME_BY_ID.has(gameId)) {
     throw new GameRouteError(400, "INVALID_GAME", "Неизвестная дисциплина.");
   }
-  const query = gameId
-    ? "SELECT id FROM game_lobbies WHERE " + ACTIVE_GAME_LOBBIES + " AND expires_at > ? AND game_id = ? ORDER BY created_at DESC LIMIT 100"
-    : "SELECT id FROM game_lobbies WHERE " + ACTIVE_GAME_LOBBIES + " AND expires_at > ? ORDER BY created_at DESC LIMIT 100";
-  const result = gameId
-    ? await env.DB.prepare(query).bind(Date.now(), gameId).all()
-    : await env.DB.prepare(query).bind(Date.now()).all();
-  const lobbies = [];
-  for (const row of result.results || []) {
-    const lobby = await gameLobbyById(env, row.id, viewerId);
-    if (lobby) lobbies.push(lobby);
+  const filterSql = gameId ? " AND game_id = ?" : "";
+  const lobbyQuery = "SELECT id, game_id AS gameId, format, title, host_id AS hostId, host_name AS hostName, player_limit AS playerLimit, team_size AS teamSize, status, created_at AS createdAt, expires_at AS expiresAt, room_code AS roomCode, room_password AS roomPassword, server_address AS serverAddress, room_note AS roomNote FROM game_lobbies WHERE " + ACTIVE_GAME_LOBBIES + " AND expires_at > ?" + filterSql + " ORDER BY created_at DESC LIMIT 100";
+  const playersQuery = "SELECT p.lobby_id AS lobbyId, p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt FROM game_lobby_players p JOIN game_lobbies l ON l.id = p.lobby_id WHERE " + ACTIVE_GAME_LOBBIES + " AND l.expires_at > ?" + filterSql + " ORDER BY p.joined_at ASC";
+  const lobbyResult = gameId
+    ? await env.DB.prepare(lobbyQuery).bind(Date.now(), gameId).all()
+    : await env.DB.prepare(lobbyQuery).bind(Date.now()).all();
+  const lobbyRows = lobbyResult.results || [];
+  if (!lobbyRows.length) return [];
+
+  const playerResult = gameId
+    ? await env.DB.prepare(playersQuery).bind(Date.now(), gameId).all()
+    : await env.DB.prepare(playersQuery).bind(Date.now()).all();
+  const playersByLobby = new Map(lobbyRows.map((row) => [row.id, []]));
+  for (const player of playerResult.results || []) {
+    const group = playersByLobby.get(player.lobbyId);
+    if (group) group.push(player);
   }
-  return lobbies;
+
+  return lobbyRows.map((row) => {
+    const game = GAME_BY_ID.get(row.gameId);
+    const players = playersByLobby.get(row.id) || [];
+    const isParticipant = Boolean(viewerId) &&
+      (row.hostId === viewerId || players.some((player) => player.id === viewerId));
+    const roomReady = game?.roomType === "server"
+      ? Boolean(row.serverAddress)
+      : Boolean(row.roomCode || row.roomNote);
+    const lobby = {
+      id: row.id,
+      gameId: row.gameId,
+      format: row.format,
+      title: row.title,
+      hostId: row.hostId,
+      hostName: row.hostName,
+      playerLimit: row.playerLimit,
+      teamSize: row.teamSize,
+      status: row.status,
+      createdAt: row.createdAt,
+      expiresAt: row.expiresAt,
+      players,
+      isHost: Boolean(viewerId) && row.hostId === viewerId,
+      isParticipant,
+      roomReady
+    };
+    if (isParticipant) {
+      lobby.room = {
+        code: row.roomCode,
+        password: row.roomPassword,
+        serverAddress: row.serverAddress,
+        note: row.roomNote
+      };
+    }
+    return lobby;
+  });
 }
 
 async function createGameLobby(request, env, session) {
@@ -355,7 +396,7 @@ async function submitGameResult(request, env, session, id) {
     await env.DB.prepare(
       "UPDATE game_lobby_results SET status = 'disputed' WHERE lobby_id = ? AND status IN ('pending', 'disputed')"
     ).bind(id).run();
-    return gameJson({ status: "disputed", votes: totalVotes, required: lobby.playerLimit }, 409);
+    return gameJson({ status: "disputed", votes: totalVotes, required: lobby.playerLimit, message: "Игроки указали разные результаты. Измени свой голос, чтобы разрешить спор; рейтинг пока не обновлён." }, 409);
   }
   await env.DB.prepare(
     "UPDATE game_lobby_results SET status = 'pending' WHERE lobby_id = ? AND status = 'disputed'"
