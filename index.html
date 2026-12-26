@@ -145,6 +145,19 @@
       <div class="game-lobby-grid" id="game-lobby-grid" aria-live="polite">
         <div class="game-empty"><span>CONNECTING</span><b>Загружаем игровые лобби…</b></div>
       </div>
+
+      <div class="game-ladder">
+        <div class="game-ladder-head">
+          <div><span class="games-eyebrow">DISCIPLINE LEADERBOARD</span><h3>ОТДЕЛЬНЫЙ <span>РЕЙТИНГ.</span></h3></div>
+          <div class="game-ladder-controls">
+            <label><span class="sr-only">Игра</span><select id="game-ladder-game"></select></label>
+            <label><span class="sr-only">Формат</span><select id="game-ladder-format"></select></label>
+          </div>
+        </div>
+        <div class="game-ladder-list" id="game-ladder-list" aria-live="polite">
+          <div class="game-empty"><span>RATING</span><b>Выбери дисциплину.</b></div>
+        </div>
+      </div>
     </section>
 
     <section class="stats-strip shell" aria-label="Статистика лобби">
@@ -403,7 +416,7 @@
       <p class="game-room-instructions" id="game-room-instructions"></p>
       <form id="game-room-form">
         <div id="game-room-code-fields">
-          <label class="field field-full"><span>КОД / ID КОМНАТЫ</span><input id="game-room-code" maxlength="48" placeholder="Код из игры"></label>
+          <label class="field field-full"><span id="game-room-code-label">КОД / ID КОМНАТЫ</span><input id="game-room-code" maxlength="48" placeholder="Код из игры"></label>
         </div>
         <div id="game-room-server-fields" hidden>
           <label class="field field-full"><span>АДРЕС СЕРВЕРА</span><input id="game-room-server-address" placeholder="IP:PORT" autocomplete="off"></label>
