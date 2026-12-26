@@ -1,3 +1,5 @@
+import { handleGameRoutes } from "./game-lobbies.js";
+
 const ACTIVE = "status IN ('open', 'ready', 'in_progress')";
 const SESSION_TTL = 180 * 24 * 60 * 60 * 1000;
 const LOBBY_TTL = 6 * 60 * 60 * 1000;
@@ -1063,6 +1065,8 @@ async function handle(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
+  const gameResponse = await handleGameRoutes({ request, env, path, method, optionalSession, requireSession });
+  if (gameResponse) return gameResponse;
 
   if (path === "/api/health" && method === "GET") {
     await expireLobbies(env);
