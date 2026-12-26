@@ -3,9 +3,10 @@ const SESSION_TTL = 180 * 24 * 60 * 60 * 1000;
 const LOBBY_TTL = 6 * 60 * 60 * 1000;
 const FORMATS = {
   "1v1": { slots: 2, players: 2, teamSize: 1 },
-  "2v2": { slots: 4, players: 4, teamSize: 2 },
-  "5v5": { slots: 10, players: 10, teamSize: 5 }
+  "2v2": { slots: 4, players: 4, teamSize: 2 }
 };
+const SERVER_HEARTBEAT_TTL = 90_000;
+const LADDER_K_FACTOR = 32;
 const MAPS = ["Mirage", "Dust II", "Inferno", "Ancient", "Nuke", "Anubis", "Train", "Ваша карта"];
 const REGIONS = ["EU North", "EU West", "EU East", "Central Europe", "RU", "Other"]; 
 const STEAM_OPENID_URL = "https://steamcommunity.com/openid/login";
@@ -141,7 +142,7 @@ async function requireSession(request, env) {
   if (!match) throw new ApiError(401, "AUTH_REQUIRED", "Сессия не найдена. Обнови страницу.");
   const tokenHash = await sha256(match[1]);
   const session = await env.DB.prepare(
-    "SELECT id, nickname, steam_id AS steamId, avatar_url AS avatarUrl, profile_url AS profileUrl, supporter_since AS supporterSince FROM sessions WHERE token_hash = ? AND expires_at > ?"
+    "SELECT id, nickname, steam_id AS steamId, avatar_url AS avatarUrl, profile_url AS profileUrl, supporter_since AS supporterSince, rating_1v1 AS rating1v1, wins_1v1 AS wins1v1, losses_1v1 AS losses1v1, rating_2v2 AS rating2v2, wins_2v2 AS wins2v2, losses_2v2 AS losses2v2 FROM sessions WHERE token_hash = ? AND expires_at > ?"
   ).bind(tokenHash, Date.now()).first();
   if (!session) throw new ApiError(401, "SESSION_EXPIRED", "Сессия истекла. Обнови страницу, чтобы создать новую.");
   return session;
@@ -155,13 +156,18 @@ async function expireLobbies(env) {
 
 async function lobbyById(env, id) {
   const lobby = await env.DB.prepare(
-    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_key AS serverKey, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE l.id = ?"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_node_id AS serverNodeId, l.server_key AS serverKey, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE l.id = ?"
   ).bind(id).first();
   if (!lobby) return null;
   const players = await env.DB.prepare(
     "SELECT p.player_id AS id, p.nickname AS name, p.team, p.joined_at AS joinedAt, s.avatar_url AS avatarUrl, s.supporter_since AS supporterSince FROM lobby_players p LEFT JOIN sessions s ON s.id = p.player_id WHERE p.lobby_id = ? ORDER BY p.joined_at ASC"
   ).bind(id).all();
   lobby.players = (players.results || []).map((player) => ({ ...player, isHost: player.id === lobby.hostId }));
+  const result = await env.DB.prepare(
+    "SELECT winner_team AS winnerTeam, status, resolved_at AS resolvedAt, (SELECT COUNT(*) FROM match_result_votes WHERE lobby_id = ?) AS votes FROM match_results WHERE lobby_id = ?"
+  ).bind(id, id).first();
+  if (result) lobby.matchResult = { ...result, required: lobby.playerLimit };
+  lobby.connectUrl = "steam://connect/" + lobby.serverAddress;
   delete lobby.serverKey;
   return lobby;
 }
@@ -169,7 +175,7 @@ async function lobbyById(env, id) {
 async function listLobbies(env) {
   await expireLobbies(env);
   const result = await env.DB.prepare(
-    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE " + ACTIVE + " ORDER BY l.created_at DESC"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_node_id AS serverNodeId, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE " + ACTIVE + " ORDER BY l.created_at DESC"
   ).all();
   const lobbies = result.results || [];
   if (!lobbies.length) return [];
@@ -190,7 +196,19 @@ async function listLobbies(env) {
       });
     }
   }
-  return lobbies.map((lobby) => ({ ...lobby, players: byLobby.get(lobby.id) || [] }));
+  const results = await env.DB.prepare(
+    "SELECT lobby_id AS lobbyId, winner_team AS winnerTeam, status, resolved_at AS resolvedAt, (SELECT COUNT(*) FROM match_result_votes v WHERE v.lobby_id = match_results.lobby_id) AS votes FROM match_results WHERE lobby_id IN (SELECT id FROM lobbies WHERE " + ACTIVE + ")"
+  ).all();
+  const resultByLobby = new Map((results.results || []).map((item) => [item.lobbyId, item]));
+  return lobbies.map((lobby) => {
+    const matchResult = resultByLobby.get(lobby.id);
+    return {
+      ...lobby,
+      players: byLobby.get(lobby.id) || [],
+      connectUrl: "steam://connect/" + lobby.serverAddress,
+      ...(matchResult ? { matchResult: { ...matchResult, required: lobby.playerLimit } } : {})
+    };
+  });
 }
 
 async function createSession(request, env) {
@@ -202,7 +220,7 @@ async function createSession(request, env) {
   await env.DB.prepare(
     "INSERT INTO sessions (id, nickname, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)"
   ).bind(id, nickname, await sha256(token), now, now + SESSION_TTL).run();
-  return json({ token, user: { id, nickname, steamId: null, avatarUrl: null, profileUrl: null, supporterSince: null }, expiresAt: now + SESSION_TTL }, 201);
+  return json({ token, user: { id, nickname, steamId: null, avatarUrl: null, profileUrl: null, supporterSince: null, rating1v1: 1000, wins1v1: 0, losses1v1: 0, rating2v2: 1000, wins2v2: 0, losses2v2: 0 }, expiresAt: now + SESSION_TTL }, 201);
 }
 
 async function createLobby(request, env, session) {
@@ -272,7 +290,7 @@ async function closeLobby(env, session, id) {
   if (!existing) throw new ApiError(404, "LOBBY_NOT_FOUND", "Лобби не найдено или уже закрыто.");
   if (existing.hostId !== session.id) throw new ApiError(403, "NOT_HOST", "Закрыть лобби может только его создатель.");
   const result = await env.DB.prepare(
-    "DELETE FROM lobbies WHERE id = ? AND host_id = ?"
+    "UPDATE lobbies SET status = 'closed' WHERE id = ? AND host_id = ? AND " + ACTIVE
   ).bind(id, session.id).run();
   if (!result.meta?.changes) throw new ApiError(409, "CLOSE_CONFLICT", "Лобби уже изменилось. Обнови список.");
   return json({ ok: true });
@@ -302,6 +320,267 @@ async function serverCapacity(request, env) {
     global5v5Available: Number(active5v5?.amount || 0) === 0
   });
 }
+
+function mapSlug(value) {
+  const slug = String(value || "").toLowerCase().replace(/^de_/, "").replace(/[^a-z0-9]/g, "");
+  return slug === "dustii" ? "dust2" : slug;
+}
+
+function regionPreference(region) {
+  const preferences = {
+    "RU": ["RU", "EU East", "Central Europe", "EU North", "EU West", "Other"],
+    "EU North": ["EU North", "Central Europe", "EU East", "EU West", "RU", "Other"],
+    "EU East": ["EU East", "Central Europe", "EU North", "RU", "EU West", "Other"],
+    "EU West": ["EU West", "Central Europe", "EU North", "EU East", "RU", "Other"],
+    "Central Europe": ["Central Europe", "EU East", "EU West", "EU North", "RU", "Other"],
+    "Other": ["Other", "Central Europe", "EU East", "EU West", "EU North", "RU"]
+  };
+  return preferences[region] || preferences["Central Europe"];
+}
+
+async function expireServerNodes(env) {
+  await env.DB.prepare(
+    "UPDATE game_servers SET status = 'offline' WHERE status = 'online' AND last_heartbeat_at <= ?"
+  ).bind(Date.now() - SERVER_HEARTBEAT_TTL).run();
+}
+
+async function serverPoolSummary(env) {
+  await expireServerNodes(env);
+  const result = await env.DB.prepare(
+    "SELECT region, COUNT(*) AS amount, SUM(max_players - current_players) AS freeSlots FROM game_servers WHERE status = 'online' AND last_heartbeat_at > ? GROUP BY region ORDER BY region"
+  ).bind(Date.now() - SERVER_HEARTBEAT_TTL).all();
+  const regions = result.results || [];
+  return json({
+    online: regions.reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    freeSlots: regions.reduce((sum, item) => sum + Number(item.freeSlots || 0), 0),
+    regions
+  });
+}
+
+async function registerServerNode(request, env, session) {
+  if (!session.steamId) throw new ApiError(403, "STEAM_REQUIRED", "Подключи Steam, чтобы добавить сервер в общий пул.");
+  const body = await readJson(request);
+  const address = serverAddress(body.serverAddress);
+  const region = body.region === "AUTO" ? inferredRegion(request) : REGIONS.includes(body.region) ? body.region : null;
+  if (!region) throw new ApiError(400, "INVALID_REGION", "Выбери корректный регион.");
+  const maxPlayers = Number(body.maxPlayers || 14);
+  if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 14) {
+    throw new ApiError(400, "INVALID_MAX_PLAYERS", "Для сервера укажи от 2 до 14 слотов.");
+  }
+  const name = String(body.name || "Community CS2").trim().replace(/\s+/g, " ").slice(0, 32) || "Community CS2";
+  const id = randomId();
+  const token = randomToken();
+  const now = Date.now();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO game_servers (id, owner_id, name, server_address, server_key, region, max_players, current_players, current_map, status, node_token_hash, created_at, last_heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', 'offline', ?, ?, NULL)"
+    ).bind(id, session.id, name, address.display, address.key, region, maxPlayers, await sha256(token), now).run();
+  } catch (error) {
+    const message = String(error?.message || error);
+    if (message.includes("UNIQUE")) throw new ApiError(409, "SERVER_ALREADY_REGISTERED", "Этот адрес уже добавлен в пул.");
+    throw error;
+  }
+  return json({
+    server: { id, name, serverAddress: address.display, region, maxPlayers, currentPlayers: 0, currentMap: "", status: "offline" },
+    agentToken: token
+  }, 201);
+}
+
+async function listMyServerNodes(env, session) {
+  await expireServerNodes(env);
+  const result = await env.DB.prepare(
+    "SELECT g.id, g.name, g.server_address AS serverAddress, g.region, g.max_players AS maxPlayers, g.current_players AS currentPlayers, g.current_map AS currentMap, g.status, g.last_heartbeat_at AS lastHeartbeatAt, COALESCE((SELECT SUM(l.reserved_slots) FROM lobbies l WHERE l.server_node_id = g.id AND " + ACTIVE + "), 0) AS reservedSlots FROM game_servers g WHERE g.owner_id = ? ORDER BY g.created_at DESC"
+  ).bind(session.id).all();
+  return json({ servers: result.results || [] });
+}
+
+async function heartbeatServerNode(request, env, id) {
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer\s+([A-Za-z0-9_-]{32,})$/);
+  if (!match) throw new ApiError(401, "NODE_TOKEN_REQUIRED", "Токен серверного агента не передан.");
+  const node = await env.DB.prepare(
+    "SELECT id, node_token_hash AS tokenHash FROM game_servers WHERE id = ? AND status != 'disabled'"
+  ).bind(id).first();
+  if (!node || await sha256(match[1]) !== node.tokenHash) throw new ApiError(403, "INVALID_NODE_TOKEN", "Токен серверного агента недействителен.");
+  const body = await readJson(request);
+  const now = Date.now();
+  const online = body.online === true;
+  const currentPlayers = Number(body.currentPlayers || 0);
+  const maxPlayers = Number(body.maxPlayers || 0);
+  const currentMap = String(body.currentMap || "").trim().replace(/[^a-zA-Z0-9_ -]/g, "").slice(0, 48);
+  if (!Number.isInteger(currentPlayers) || currentPlayers < 0 || !Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 14 || currentPlayers > maxPlayers) {
+    throw new ApiError(400, "INVALID_SERVER_STATUS", "Агент прислал некорректное состояние сервера.");
+  }
+  await env.DB.prepare(
+    "UPDATE game_servers SET status = ?, current_players = ?, max_players = ?, current_map = ?, last_heartbeat_at = ? WHERE id = ?"
+  ).bind(online ? "online" : "offline", currentPlayers, maxPlayers, currentMap, now, id).run();
+  return json({ ok: true, status: online ? "online" : "offline", currentPlayers, maxPlayers, currentMap });
+}
+
+async function removeServerNode(env, session, id) {
+  const result = await env.DB.prepare(
+    "UPDATE game_servers SET status = 'disabled' WHERE id = ? AND owner_id = ?"
+  ).bind(id, session.id).run();
+  if (!result.meta?.changes) throw new ApiError(404, "SERVER_NOT_FOUND", "Сервер не найден.");
+  return json({ ok: true });
+}
+
+async function availableServerNodes(env, region, map, requiredSlots) {
+  await expireServerNodes(env);
+  const now = Date.now();
+  const result = await env.DB.prepare(
+    "SELECT g.id, g.server_address AS serverAddress, g.server_key AS serverKey, g.region, g.max_players AS maxPlayers, g.current_players AS currentPlayers, g.current_map AS currentMap, g.last_heartbeat_at AS lastHeartbeatAt, COALESCE(r.reserved_slots, 0) AS reservedSlots FROM game_servers g LEFT JOIN (SELECT server_node_id, SUM(reserved_slots) AS reserved_slots FROM lobbies WHERE " + ACTIVE + " AND expires_at > ? AND server_node_id IS NOT NULL GROUP BY server_node_id) r ON r.server_node_id = g.id WHERE g.status = 'online' AND g.last_heartbeat_at > ?"
+  ).bind(now, now - SERVER_HEARTBEAT_TTL).all();
+  const preference = regionPreference(region);
+  return (result.results || []).map((node) => {
+    const reserved = Number(node.reservedSlots || 0);
+    const current = Number(node.currentPlayers || 0);
+    const used = Math.max(reserved, current);
+    const capacity = Number(node.maxPlayers || 0);
+    const nodeMap = mapSlug(node.currentMap);
+    const wantedMap = mapSlug(map);
+    const mapMatches = map === "Ваша карта" || !wantedMap || nodeMap === wantedMap;
+    return {
+      ...node,
+      availableSlots: Math.max(0, capacity - used),
+      regionRank: Math.max(0, preference.indexOf(node.region)),
+      mapMatches
+    };
+  }).filter((node) => node.mapMatches && node.availableSlots >= requiredSlots)
+    .sort((a, b) => a.regionRank - b.regionRank ||
+      (Number(a.currentPlayers) / Math.max(1, Number(a.maxPlayers))) - (Number(b.currentPlayers) / Math.max(1, Number(b.maxPlayers))) ||
+      Number(b.lastHeartbeatAt) - Number(a.lastHeartbeatAt));
+}
+
+async function createLobby(request, env, session) {
+  const body = await readJson(request);
+  const format = String(body.format || "");
+  const spec = FORMATS[format];
+  if (!spec) throw new ApiError(400, "INVALID_FORMAT", "Доступны только рейтинговые форматы 1v1 и 2v2.");
+  const map = MAPS.includes(body.map) ? body.map : "Mirage";
+  const region = body.region === "AUTO" ? inferredRegion(request) : REGIONS.includes(body.region) ? body.region : inferredRegion(request);
+  const title = String(body.title || "").trim().slice(0, 36);
+  const id = randomId();
+  const now = Date.now();
+  const expiresAt = now + LOBBY_TTL;
+  await expireLobbies(env);
+  const candidates = await availableServerNodes(env, region, map, spec.slots);
+  if (!candidates.length) {
+    throw new ApiError(503, "NO_SERVERS_AVAILABLE", "Сейчас нет свободного CS2-сервера в пуле с этой картой и регионом. Попробуй другую карту/регион или дождись, пока серверы сообщества появятся онлайн.");
+  }
+  for (const candidate of candidates) {
+    const selectedMap = map === "Ваша карта" ? (candidate.currentMap || "Mirage") : map;
+    try {
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO lobbies (id, format, title, map, region, server_address, server_key, host_id, host_name, reserved_slots, player_limit, team_size, status, created_at, expires_at, server_node_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)"
+        ).bind(id, format, title, selectedMap, candidate.region, candidate.serverAddress, candidate.serverKey, session.id, session.nickname, spec.slots, spec.players, spec.teamSize, now, expiresAt, candidate.id),
+        env.DB.prepare(
+          "INSERT INTO lobby_players (lobby_id, player_id, nickname, team, joined_at) VALUES (?, ?, ?, 'A', ?)"
+        ).bind(id, session.id, session.nickname, now)
+      ]);
+      return json({ lobby: await lobbyById(env, id) }, 201);
+    } catch (error) {
+      const mapped = databaseError(error);
+      if (mapped.code === "SERVER_CAPACITY") continue;
+      throw mapped;
+    }
+  }
+  throw new ApiError(503, "NO_SERVERS_AVAILABLE", "Свободный сервер только что заняли. Нажми «Создать лобби» ещё раз.");
+}
+
+async function submitMatchResult(request, env, session, lobbyId) {
+  if (!session.steamId) throw new ApiError(403, "STEAM_REQUIRED", "Для рейтинговых матчей сначала войди через Steam.");
+  const body = await readJson(request);
+  const winnerTeam = body.winnerTeam === "A" || body.winnerTeam === "B" ? body.winnerTeam : null;
+  if (!winnerTeam) throw new ApiError(400, "INVALID_WINNER", "Выбери команду-победителя.");
+  const lobby = await env.DB.prepare(
+    "SELECT id, format, player_limit AS playerLimit, status FROM lobbies WHERE id = ?"
+  ).bind(lobbyId).first();
+  if (!lobby || !["ready", "in_progress"].includes(lobby.status)) {
+    throw new ApiError(409, "MATCH_NOT_READY", "Результат можно отправить только после заполнения матча.");
+  }
+  const player = await env.DB.prepare(
+    "SELECT team FROM lobby_players WHERE lobby_id = ? AND player_id = ?"
+  ).bind(lobbyId, session.id).first();
+  if (!player) throw new ApiError(403, "NOT_MATCH_PLAYER", "Подтвердить результат могут только участники матча.");
+
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO match_results (lobby_id, format, status, created_at) VALUES (?, ?, 'pending', ?)"
+  ).bind(lobbyId, lobby.format, Date.now()).run();
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO match_result_votes (lobby_id, player_id, winner_team, voted_at) VALUES (?, ?, ?, ?)"
+  ).bind(lobbyId, session.id, winnerTeam, Date.now()).run();
+
+  const votesResult = await env.DB.prepare(
+    "SELECT winner_team AS winnerTeam, COUNT(*) AS amount FROM match_result_votes WHERE lobby_id = ? GROUP BY winner_team"
+  ).bind(lobbyId).all();
+  const voteGroups = votesResult.results || [];
+  const totalVotes = voteGroups.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  if (voteGroups.length > 1) {
+    await env.DB.prepare("UPDATE match_results SET status = 'disputed' WHERE lobby_id = ? AND status = 'pending'").bind(lobbyId).run();
+    return json({ status: "disputed", votes: totalVotes, required: lobby.playerLimit, message: "Игроки указали разные результаты. Рейтинг не изменён." }, 409);
+  }
+  if (totalVotes < lobby.playerLimit) {
+    return json({ status: "pending", votes: totalVotes, required: lobby.playerLimit, winnerTeam }, 200);
+  }
+
+  const rosterResult = await env.DB.prepare(
+    "SELECT p.player_id AS playerId, p.team, s.rating_1v1 AS rating1v1, s.rating_2v2 AS rating2v2 FROM lobby_players p JOIN sessions s ON s.id = p.player_id WHERE p.lobby_id = ?"
+  ).bind(lobbyId).all();
+  const roster = rosterResult.results || [];
+  if (roster.length !== lobby.playerLimit) throw new ApiError(409, "ROSTER_CHANGED", "Состав матча изменился. Обнови страницу.");
+  const ratingColumn = lobby.format === "1v1" ? "rating1v1" : "rating2v2";
+  const teamA = roster.filter((item) => item.team === "A");
+  const teamB = roster.filter((item) => item.team === "B");
+  if (teamA.length !== lobby.playerLimit / 2 || teamB.length !== lobby.playerLimit / 2) {
+    throw new ApiError(409, "INVALID_TEAMS", "В командах должно быть одинаковое количество игроков.");
+  }
+  const averageA = teamA.reduce((sum, item) => sum + Number(item[ratingColumn] || 1000), 0) / teamA.length;
+  const averageB = teamB.reduce((sum, item) => sum + Number(item[ratingColumn] || 1000), 0) / teamB.length;
+  const expectedA = 1 / (1 + Math.pow(10, (averageB - averageA) / 400));
+  const scoreA = winnerTeam === "A" ? 1 : 0;
+  const deltaA = Math.round(LADDER_K_FACTOR * (scoreA - expectedA));
+  const statements = roster.map((item) => {
+    const won = item.team === winnerTeam;
+    const delta = item.team === "A" ? deltaA : -deltaA;
+    const column = lobby.format === "1v1" ? "rating_1v1" : "rating_2v2";
+    const wins = lobby.format === "1v1" ? "wins_1v1" : "wins_2v2";
+    const losses = lobby.format === "1v1" ? "losses_1v1" : "losses_2v2";
+    return env.DB.prepare(
+      "UPDATE sessions SET " + column + " = " + column + " + ?, " + wins + " = " + wins + " + ?, " + losses + " = " + losses + " + ? WHERE id = ? AND EXISTS (SELECT 1 FROM match_results WHERE lobby_id = ? AND status = 'pending')"
+    ).bind(delta, won ? 1 : 0, won ? 0 : 1, item.playerId, lobbyId);
+  });
+  statements.push(env.DB.prepare(
+    "UPDATE match_results SET winner_team = ?, status = 'confirmed', resolved_at = ? WHERE lobby_id = ? AND status = 'pending' AND (SELECT COUNT(*) FROM match_result_votes WHERE lobby_id = ?) = ? AND NOT EXISTS (SELECT 1 FROM match_result_votes WHERE lobby_id = ? AND winner_team != ?)"
+  ).bind(winnerTeam, Date.now(), lobbyId, lobbyId, lobby.playerLimit, lobbyId, winnerTeam));
+  await env.DB.batch(statements);
+
+  const finalResult = await env.DB.prepare(
+    "SELECT winner_team AS winnerTeam, status, resolved_at AS resolvedAt FROM match_results WHERE lobby_id = ?"
+  ).bind(lobbyId).first();
+  return json({
+    status: finalResult?.status || "pending",
+    winnerTeam: finalResult?.winnerTeam || null,
+    votes: totalVotes,
+    required: lobby.playerLimit,
+    ratingApplied: finalResult?.status === "confirmed"
+  });
+}
+
+async function leaderboard(env, request) {
+  const url = new URL(request.url);
+  const format = url.searchParams.get("format") || "1v1";
+  if (!["1v1", "2v2"].includes(format)) throw new ApiError(400, "INVALID_FORMAT", "Доступны рейтинги 1v1 и 2v2.");
+  const rating = format === "1v1" ? "rating_1v1" : "rating_2v2";
+  const wins = format === "1v1" ? "wins_1v1" : "wins_2v2";
+  const losses = format === "1v1" ? "losses_1v1" : "losses_2v2";
+  const result = await env.DB.prepare(
+    "SELECT id, nickname, steam_id AS steamId, avatar_url AS avatarUrl, " + rating + " AS rating, " + wins + " AS wins, " + losses + " AS losses FROM sessions WHERE steam_id IS NOT NULL ORDER BY " + rating + " DESC, " + wins + " DESC LIMIT 50"
+  ).all();
+  return json({ format, players: result.results || [] });
+}
+
 
 async function steamAuthStart(env, request, session) {
   // Steam OpenID itself is keyless; the Worker verifies its signed assertion with Steam.
@@ -560,16 +839,20 @@ async function handle(request, env) {
 
   if (path === "/api/health" && method === "GET") {
     await expireLobbies(env);
+    await expireServerNodes(env);
     const row = await env.DB.prepare("SELECT COUNT(*) AS amount FROM lobbies WHERE " + ACTIVE).first();
+    const pool = await env.DB.prepare("SELECT COUNT(*) AS amount FROM game_servers WHERE status = 'online' AND last_heartbeat_at > ?").bind(Date.now() - SERVER_HEARTBEAT_TTL).first();
     return json({
       ok: true,
       service: "aimatcheZ-api",
       mode: "online",
       activeLobbies: Number(row?.amount || 0),
+      onlineCommunityServers: Number(pool?.amount || 0),
       steamAuthConfigured: true,
       steamProfileSource: "public_profile_xml_optional",
       cryptoPayConfigured: Boolean(env.CRYPTOPAY_API_TOKEN),
-      serverProvisioning: "not_configured"
+      serverProvisioning: "community_pool",
+      ratedFormats: ["1v1", "2v2"]
     });
   }
 
@@ -577,11 +860,16 @@ async function handle(request, env) {
   if (path === "/api/payments/cryptopay/webhook" && method === "POST") return cryptoPayWebhook(request, env);
   if (path === "/api/session" && method === "POST") return createSession(request, env);
   if (path === "/api/lobbies" && method === "GET") return json({ lobbies: await listLobbies(env) });
-  if (path === "/api/servers/capacity" && method === "GET") return serverCapacity(request, env);
+  if (path === "/api/servers/pool" && method === "GET") return serverPoolSummary(env);
+  if (path === "/api/ladder" && method === "GET") return leaderboard(env, request);
+  const heartbeatMatch = path.match(/^\/api\/server-nodes\/([0-9a-f-]+)\/heartbeat$/i);
+  if (heartbeatMatch && method === "POST") return heartbeatServerNode(request, env, heartbeatMatch[1]);
 
   const session = await requireSession(request, env);
   if (path === "/api/auth/steam/start" && method === "POST") return steamAuthStart(env, request, session);
   if (path === "/api/supporter/invoice" && method === "POST") return createSupporterInvoice(request, env, session);
+  if (path === "/api/servers/register" && method === "POST") return registerServerNode(request, env, session);
+  if (path === "/api/servers/mine" && method === "GET") return listMyServerNodes(env, session);
   if (path === "/api/session/me" && method === "GET") return json({ user: session });
   if (path === "/api/session/me" && method === "PATCH") {
     const body = await readJson(request);
@@ -594,6 +882,10 @@ async function handle(request, env) {
     return json({ user: { ...session, nickname } });
   }
   if (path === "/api/lobbies" && method === "POST") return createLobby(request, env, session);
+  const serverRemoveMatch = path.match(/^\/api\/servers\/([0-9a-f-]+)\/remove$/i);
+  if (serverRemoveMatch && method === "POST") return removeServerNode(env, session, serverRemoveMatch[1]);
+  const resultMatch = path.match(/^\/api\/lobbies\/([0-9a-f-]+)\/result$/i);
+  if (resultMatch && method === "POST") return submitMatchResult(request, env, session, resultMatch[1]);
 
   const joinMatch = path.match(/^\/api\/lobbies\/([0-9a-f-]+)\/join$/i);
   if (joinMatch && method === "POST") return joinLobby(request, env, session, joinMatch[1]);

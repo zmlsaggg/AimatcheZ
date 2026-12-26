@@ -1,0 +1,8 @@
+{
+  "name": "aimatcheZ-cs2-node-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node agent.mjs" },
+  "dependencies": { "gamedig": "^5.3.3" }
+}
