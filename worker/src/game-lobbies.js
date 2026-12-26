@@ -122,7 +122,7 @@ function gameAddress(value) {
   const host = match[1];
   if (!host.startsWith("[")) {
     const labels = host.split(".");
-    const isIpv4 = labels.length === 4 && labels.every((part) => /^\\d{1,3}$/.test(part));
+    const isIpv4 = labels.length === 4 && labels.every((part) => /^\d{1,3}$/.test(part));
     if (isIpv4) {
       const octets = labels.map(Number);
       if (octets.some((part) => part < 0 || part > 255) ||
