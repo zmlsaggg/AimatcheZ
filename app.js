@@ -6,8 +6,7 @@
   const POLL_INTERVAL = 15000;
   const FORMATS = {
     '1v1': { players: 2, perTeam: 1, slots: 2 },
-    '2v2': { players: 4, perTeam: 2, slots: 4 },
-    '5v5': { players: 10, perTeam: 5, slots: 10 }
+    '2v2': { players: 4, perTeam: 2, slots: 4 }
   };
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -15,7 +14,7 @@
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
-  const state = { lobbies: [], session: null, online: false, filter: 'all', loading: false, serverMode: 'auto', supportAmount: 5 };
+  const state = { lobbies: [], session: null, online: false, filter: 'all', loading: false, supportAmount: 5, ladderFormat: '1v1', inviteHandled: false, serverPool: { online: 0, freeSlots: 0, regions: [] } };
   let selectedFormat = '1v1';
   let currentJoinId = null;
   let capacityTimer = null;
@@ -55,7 +54,7 @@
     const dot = $('.pulse-dot');
     const values = {
       connecting: 'CONNECTING',
-      online: 'ONLINE API',
+      online: 'ONLINE',
       offline: API_BASE ? 'API OFFLINE' : 'API NOT SET'
     };
     if (label) label.textContent = values[status] || values.offline;
@@ -108,6 +107,10 @@
     if (modalBadge) modalBadge.hidden = !isSupporter;
     const payButton = $('#supporter-pay');
     if (payButton) payButton.disabled = !linked;
+    $('#rating-1v1') && ($('#rating-1v1').textContent = Number(user?.rating1v1 || 1000).toLocaleString('ru-RU'));
+    $('#record-1v1') && ($('#record-1v1').textContent = (user?.wins1v1 || 0) + 'W · ' + (user?.losses1v1 || 0) + 'L');
+    $('#rating-2v2') && ($('#rating-2v2').textContent = Number(user?.rating2v2 || 1000).toLocaleString('ru-RU'));
+    $('#record-2v2') && ($('#record-2v2').textContent = (user?.wins2v2 || 0) + 'W · ' + (user?.losses2v2 || 0) + 'L');
     const paymentNote = $('#supporter-payment-note');
     if (paymentNote) paymentNote.textContent = isSupporter
       ? 'Ты уже Supporter. Спасибо за поддержку серверов!'
@@ -187,19 +190,33 @@
     const status = full ? 'СОСТАВ СОБРАН' : 'ИЩУТ ИГРОКОВ';
     const hostAvatar = avatarMarkup(lobby.hostAvatarUrl, lobby.hostName.trim().charAt(0).toLocaleUpperCase('ru-RU') || 'H');
     const hostSupporter = lobby.hostSupporterSince ? '<span class="supporter-mark" title="Поддерживает проект">★ SUPPORTER</span>' : '';
-    const actionMarkup = isHost
-      ? '<button class="button button-secondary" type="button" disabled>Ты хост</button>'
-      : ownPlayer
-        ? '<button class="button button-secondary" type="button" disabled>Ты в лобби</button>'
-        : full
-          ? '<button class="button button-secondary" type="button" disabled>Состав собран</button>'
+    const connectMarkup = full && ownPlayer
+      ? '<div class="lobby-connect-actions"><a class="button button-primary" href="steam://connect/' + escapeHtml(lobby.serverAddress) + '">Подключиться через Steam <span>↗</span></a><button type="button" class="copy-connect" data-copy-connect="' + escapeHtml('connect ' + lobby.serverAddress) + '">Копировать connect</button></div>'
+      : '';
+    const actionMarkup = full
+      ? (ownPlayer ? '<span class="match-ready-label">Состав собран · сервер готов</span>' : '<button class="button button-secondary" type="button" disabled>Состав собран</button>')
+      : isHost
+        ? '<button class="button button-secondary" type="button" disabled>Ты хост</button>'
+        : ownPlayer
+          ? '<button class="button button-secondary" type="button" disabled>Ты в лобби</button>'
           : '<button class="button button-primary" type="button" data-join="' + escapeHtml(lobby.id) + '">Занять место <span>↗</span></button>';
 
+    const inviteMarkup = ownPlayer && !full
+      ? '<button type="button" data-copy-invite="' + escapeHtml(lobby.id) + '">Скопировать приглашение</button>'
+      : '';
     const leaveMarkup = ownPlayer && !isHost
       ? '<div class="lobby-owner-actions"><button type="button" data-leave="' + escapeHtml(lobby.id) + '">Покинуть лобби</button></div>'
       : '';
     const ownerMarkup = isHost
-      ? '<div class="lobby-owner-actions"><button class="danger" type="button" data-cancel="' + escapeHtml(lobby.id) + '">' + (full ? 'Завершить матч и освободить сервер' : 'Закрыть лобби') + '</button></div>'
+      ? '<div class="lobby-owner-actions">' + inviteMarkup + '<button class="danger" type="button" data-cancel="' + escapeHtml(lobby.id) + '">' + (full ? 'Завершить матч и освободить сервер' : 'Закрыть лобби') + '</button></div>'
+      : '';
+    const matchResult = lobby.matchResult;
+    const resultMarkup = full && ownPlayer
+      ? matchResult?.status === 'confirmed'
+        ? '<div class="match-result confirmed">Результат подтверждён: победила команда ' + escapeHtml(matchResult.winnerTeam) + '. ELO обновлён.</div>'
+        : matchResult?.status === 'disputed'
+          ? '<div class="match-result disputed">Результат оспорен. ELO не изменён.</div>'
+          : '<div class="match-result-actions"><span>После игры каждый участник подтверждает победившую команду · ' + (matchResult?.votes || 0) + '/' + format.players + '</span><div><button type="button" data-result="' + escapeHtml(lobby.id) + '" data-winner="A">Победа A</button><button type="button" data-result="' + escapeHtml(lobby.id) + '" data-winner="B">Победа B</button></div></div>'
       : '';
 
     return '<article class="lobby-card" data-format="' + escapeHtml(lobby.format) + '">' +
@@ -212,8 +229,8 @@
       '<div class="team-block"><div class="team-caption"><span>КОМАНДА B</span><b>' + lobby.players.filter((p) => p.team === 'B').length + '/' + format.perTeam + '</b></div><div class="player-slots">' + teamSlots(lobby, 'B') + '</div></div></div>' +
       '<div class="lobby-meta"><span><span class="meta-pin">⌖</span>' + escapeHtml(lobby.region) + '</span><span><b>' + (format.players - filled) + '</b> мест свободно</span></div>' +
       '<div class="lobby-meta"><span class="lobby-host">' + hostAvatar + 'Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong>' + hostSupporter + '</span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
-      '<div class="lobby-meta"><span>SERVER</span><span class="join-server">' + escapeHtml(lobby.serverAddress) + '</span></div>' +
-      '<div class="lobby-card-footer">' + actionMarkup + '</div>' + leaveMarkup + ownerMarkup + '</article>';
+      '<div class="lobby-meta"><span class="lobby-host">' + hostAvatar + 'Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong>' + hostSupporter + '</span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
+      '<div class="lobby-card-footer">' + actionMarkup + '</div>' + connectMarkup + resultMarkup + leaveMarkup + ownerMarkup + '</article>';
   }
 
   function render() {
@@ -230,19 +247,21 @@
       all: lobbies.length,
       '1v1': lobbies.filter((lobby) => lobby.format === '1v1').length,
       '2v2': lobbies.filter((lobby) => lobby.format === '2v2').length,
-      '5v5': lobbies.filter((lobby) => lobby.format === '5v5').length
     };
 
     $('#count-all').textContent = counts.all;
     $('#count-1v1').textContent = counts['1v1'];
     $('#count-2v2').textContent = counts['2v2'];
-    $('#count-5v5').textContent = counts['5v5'];
     $('#visible-count').textContent = filtered.length;
     $('#stat-lobbies').textContent = lobbies.length;
     $('#stat-players').textContent = lobbies.reduce((sum, lobby) => sum + lobby.players.length, 0);
-    $('#stat-5v5').innerHTML = (counts['5v5'] ? '1' : '0') + '<span class="stat-total">/1</span>';
-    $('#global-state').textContent = counts['5v5'] ? '1 / 1' : '0 / 1';
-    $('#global-track-fill').style.width = counts['5v5'] ? '100%' : '0%';
+    $('#stat-servers').textContent = state.serverPool.online;
+    $('#pool-online').textContent = state.serverPool.online;
+    $('#pool-free-slots').textContent = state.serverPool.freeSlots;
+    $('#pool-track-fill').style.width = Math.min(100, state.serverPool.online * 10) + '%';
+    $('#pool-region-label').textContent = state.serverPool.regions.length
+      ? state.serverPool.regions.map((item) => item.region + ' · ' + item.amount).join('  /  ')
+      : 'Нет активных узлов';
 
     const grid = $('#lobby-grid');
     if (!filtered.length) {
@@ -261,25 +280,6 @@
 
     $$('.format-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.filter === state.filter));
     updateCreatePreview();
-  }
-
-  function selectServerMode(mode) {
-    state.serverMode = mode;
-    const manual = mode === 'manual';
-    $('#manual-server-fields').hidden = !manual;
-    $('#server-address').required = manual;
-    $('#server-address').disabled = !manual;
-    $('#publish-lobby').disabled = !manual;
-    $$('[data-server-mode]').forEach((button) => {
-      const active = button.dataset.serverMode === mode;
-      button.classList.toggle('selected', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-    const note = $('#server-provider-note');
-    if (note) note.textContent = manual
-      ? 'Укажи адрес уже работающего CS2-сервера. Автовыделение станет доступно после подключения хостинг-провайдера.'
-      : 'Автовыделение появится после подключения игрового хостинга. Пока можно использовать свой сервер.';
-    scheduleCapacityCheck();
   }
 
   function chooseMap(map) {
@@ -304,13 +304,11 @@
 
   function openCreateModal() {
     clearError('create-error');
-    $('#server-address').value = '';
     $('#lobby-title').value = '';
     selectedFormat = '1v1';
     $$('.format-choice').forEach((button) => button.classList.toggle('selected', button.dataset.format === selectedFormat));
     chooseMap('Mirage');
     chooseRegion('AUTO');
-    selectServerMode('auto');
     updateCreatePreview();
     openModal('create-modal');
   }
@@ -323,31 +321,10 @@
       : 'Нет соединения с общей базой.';
     $('#reservation-slots').setAttribute('aria-label', spec.slots + ' слотов будут зарезервированы');
     $$('#reservation-slots i').forEach((slot, index) => slot.classList.toggle('reserved', index < spec.slots));
-    $('#format-warning').hidden = !(selectedFormat === '5v5' && state.lobbies.some((lobby) => lobby.format === '5v5'));
-    if (!$('#format-warning').hidden) {
-      $('#format-warning').textContent = 'Глобальный слот 5v5 уже занят. Другое лобби этого формата нельзя создать до закрытия текущего.';
-    }
-    scheduleCapacityCheck();
-  }
-
-  function scheduleCapacityCheck() {
-    window.clearTimeout(capacityTimer);
-    capacityTimer = window.setTimeout(checkCapacity, 300);
-  }
-
-  async function checkCapacity() {
-    const address = $('#server-address').value.trim();
-    if (state.serverMode !== 'manual' || !state.online || !address.includes(':')) return;
-    try {
-      const query = new URLSearchParams({ address, format: selectedFormat });
-      const capacity = await api('/api/servers/capacity?' + query.toString());
-      const note = $('#reservation-note');
-      note.textContent = 'На сервере занято ' + capacity.reserved + '/10 слотов. ' +
-        (capacity.canFit ? 'После создания останется ' + (capacity.available - capacity.required) + ' свободно.' :
-          'Недостаточно мест для выбранного формата.') +
-        (selectedFormat === '5v5' && !capacity.global5v5Available ? ' Глобальный слот 5v5 занят.' : '');
-      note.style.color = capacity.canFit && (selectedFormat !== '5v5' || capacity.global5v5Available) ? 'var(--lime)' : 'var(--orange-bright)';
-    } catch { /* The authoritative check happens in the create transaction. */ }
+    $('#format-warning').hidden = true;
+    $('#reservation-note').textContent = state.online
+      ? 'Сервер будет назначен автоматически из доступного пула сообщества.'
+      : 'Нет соединения с общей базой.';
   }
 
   async function createLobby(event) {
@@ -357,14 +334,8 @@
       showError('create-error', 'Нет подключения к серверу матчмейкинга. Проверь адрес Worker и повтори попытку.');
       return;
     }
-    if (state.serverMode !== 'manual') {
-      showError('create-error', 'Автовыделение игровых серверов ещё не подключено. Выбери «Свой сервер» или дождись интеграции хостинга.');
-      return;
-    }
-    const serverAddress = $('#server-address').value.trim();
     const body = {
       format: selectedFormat,
-      serverAddress,
       map: $('#map-select').value,
       region: $('#region-select').value,
       title: $('#lobby-title').value.trim()
@@ -400,7 +371,7 @@
     const freeB = spec.perTeam - lobby.players.filter((player) => player.team === 'B').length;
     $('#join-summary').innerHTML = '<b>' + escapeHtml(lobby.title || (lobby.format + ' · ' + lobby.map)) + '</b>' +
       '<span>' + escapeHtml(lobby.format) + ' · ' + escapeHtml(lobby.map) + ' · ' + escapeHtml(lobby.region) + '</span>' +
-      '<span class="join-server">SERVER: ' + escapeHtml(lobby.serverAddress) + '</span>';
+      '<span>Сервер уже назначен. После заполнения состава появится кнопка подключения.</span>';
     $('#join-team').innerHTML = (freeA > 0 ? '<option value="A">Команда A · свободно ' + freeA + '</option>' : '') +
       (freeB > 0 ? '<option value="B">Команда B · свободно ' + freeB + '</option>' : '');
     clearError('join-error');
@@ -506,6 +477,135 @@
     } catch { /* The lobby refresh handles expired sessions. */ }
   }
 
+
+  async function copyText(value, successMessage) {
+    try {
+      await navigator.clipboard.writeText(String(value || ''));
+      toast(successMessage || 'Скопировано.');
+    } catch {
+      toast('Не удалось скопировать. Разреши доступ к буферу обмена.', 'error');
+    }
+  }
+
+  function copyLobbyInvite(id) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('join', id);
+    copyText(url.href, 'Приглашение в лобби скопировано.');
+  }
+
+  function handleInviteLink() {
+    if (state.inviteHandled || !state.session) return;
+    const id = new URLSearchParams(window.location.search).get('join');
+    if (!id || !state.lobbies.some((lobby) => lobby.id === id)) return;
+    state.inviteHandled = true;
+    const clean = new URL(window.location.href);
+    clean.searchParams.delete('join');
+    history.replaceState(null, document.title, clean.pathname + clean.search + clean.hash);
+    showJoinModal(id);
+  }
+
+  async function submitMatchResult(lobbyId, winnerTeam) {
+    if (!state.session?.steamId) {
+      toast('Для рейтингового матча сначала войди через Steam.', 'error');
+      openProfileModal();
+      return;
+    }
+    try {
+      const result = await api('/api/lobbies/' + encodeURIComponent(lobbyId) + '/result', {
+        method: 'POST', body: { winnerTeam }
+      });
+      await Promise.all([refreshLobbies(), refreshProfile(), refreshLeaderboard()]);
+      if (result.status === 'confirmed') toast('Все участники подтвердили результат. ELO обновлён.');
+      else toast('Твой результат принят: ' + result.votes + '/' + result.required + '. Ждём подтверждения остальных.');
+    } catch (error) {
+      toast(error.message, 'error');
+      await refreshLobbies();
+    }
+  }
+
+  async function refreshServerPool() {
+    if (!state.online) return;
+    try {
+      state.serverPool = await api('/api/servers/pool');
+      state.serverPool.online = Number(state.serverPool.online || 0);
+      state.serverPool.freeSlots = Number(state.serverPool.freeSlots || 0);
+      state.serverPool.regions = Array.isArray(state.serverPool.regions) ? state.serverPool.regions : [];
+      $('#stat-servers').textContent = state.serverPool.online;
+      $('#pool-online').textContent = state.serverPool.online;
+      $('#pool-free-slots').textContent = state.serverPool.freeSlots;
+      $('#pool-track-fill').style.width = Math.min(100, state.serverPool.online * 10) + '%';
+      $('#pool-region-label').textContent = state.serverPool.regions.length
+        ? state.serverPool.regions.map((item) => item.region + ' · ' + item.amount).join('  /  ')
+        : 'Нет активных узлов';
+    } catch { /* Pool summary is supplemental to lobby access. */ }
+  }
+
+  async function refreshLeaderboard() {
+    if (!state.online) return;
+    const list = $('#leaderboard-list');
+    if (!list) return;
+    try {
+      const result = await api('/api/ladder?format=' + encodeURIComponent(state.ladderFormat));
+      const players = Array.isArray(result.players) ? result.players : [];
+      list.innerHTML = players.length ? players.map((player, index) => {
+        const name = escapeHtml(player.nickname || 'Игрок');
+        const avatar = avatarMarkup(player.avatarUrl, name.trim().charAt(0).toUpperCase(), 'leaderboard-avatar');
+        return '<article class="leaderboard-row"><span class="leaderboard-rank">' + String(index + 1).padStart(2, '0') + '</span>' +
+          avatar + '<strong>' + name + '</strong><span class="leaderboard-record">' + Number(player.wins || 0) + 'W · ' + Number(player.losses || 0) + 'L</span>' +
+          '<b class="leaderboard-rating">' + Number(player.rating || 1000).toLocaleString('ru-RU') + '</b></article>';
+      }).join('') : '<div class="leaderboard-empty">Пока нет игроков с подтверждёнными рейтинговыми матчами.</div>';
+    } catch {
+      list.innerHTML = '<div class="leaderboard-empty">Рейтинг временно недоступен.</div>';
+    }
+  }
+
+  function openServerNodeModal() {
+    if (!state.session) return toast('Профиль ещё загружается.', 'error');
+    if (!state.session.steamId) {
+      toast('Для добавления сервера сначала войди через Steam.', 'error');
+      openProfileModal();
+      return;
+    }
+    $('#server-node-form').reset();
+    $('#server-node-inputs').hidden = false;
+    $('#server-node-agent').hidden = true;
+    clearError('server-node-error');
+    openModal('server-node-modal');
+  }
+
+  async function registerServerNode(event) {
+    event.preventDefault();
+    clearError('server-node-error');
+    const submit = $('#server-node-form button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const body = {
+        name: $('#server-node-name').value.trim(),
+        serverAddress: $('#server-node-address').value.trim(),
+        region: $('#server-node-region').value,
+        maxPlayers: Number($('#server-node-slots').value)
+      };
+      const result = await api('/api/servers/register', { method: 'POST', body });
+      const lines = [
+        '$env:AIMATCHEZ_API_URL = "' + API_BASE + '"',
+        '$env:AIMATCHEZ_SERVER_ID = "' + result.server.id + '"',
+        '$env:AIMATCHEZ_NODE_TOKEN = "' + result.agentToken + '"',
+        '$env:AIMATCHEZ_SERVER_ADDRESS = "' + result.server.serverAddress + '"',
+        'npm install',
+        'npm start'
+      ];
+      $('#server-node-command').textContent = lines.join('\n');
+      $('#server-node-inputs').hidden = true;
+      $('#server-node-agent').hidden = false;
+      await refreshServerPool();
+      toast('Сервер зарегистрирован. Запусти агент, чтобы он появился в подборе.');
+    } catch (error) {
+      showError('server-node-error', error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  }
+
   function openSupporterModal() {
     clearError('supporter-error');
     updateSupportAmount();
@@ -553,6 +653,7 @@
       const result = await api('/api/lobbies');
       state.lobbies = Array.isArray(result.lobbies) ? result.lobbies : [];
       render();
+      handleInviteLink();
     } catch (error) {
       if (state.online) {
         state.online = false;
@@ -598,6 +699,7 @@
       setConnection('online');
       updateProfileUI();
       await refreshLobbies();
+      await Promise.all([refreshServerPool(), refreshLeaderboard()]);
       if (!state.online) return;
       if (pollTimer) window.clearInterval(pollTimer);
       pollTimer = window.setInterval(refreshLobbies, POLL_INTERVAL);
@@ -622,8 +724,6 @@
   $('#join-form').addEventListener('submit', joinLobby);
   $('#profile-form').addEventListener('submit', saveProfile);
   $('#profile-button').addEventListener('click', openProfileModal);
-  $('#server-address').addEventListener('input', scheduleCapacityCheck);
-  $('#server-address').addEventListener('blur', checkCapacity);
 
   $$('.format-choice').forEach((button) => {
     button.addEventListener('click', () => {
@@ -647,12 +747,18 @@
     const leaveButton = event.target.closest('[data-leave]');
     const closeButton = event.target.closest('[data-cancel]');
     const resetButton = event.target.closest('[data-reset-filters]');
+    const inviteButton = event.target.closest('[data-copy-invite]');
+    const connectButton = event.target.closest('[data-copy-connect]');
+    const resultButton = event.target.closest('[data-result]');
     if (createButton) openCreateModal();
     if (retryButton) initialize();
     if (joinButton) showJoinModal(joinButton.dataset.join);
     if (leaveButton) leaveLobby(leaveButton.dataset.leave);
     if (closeButton) closeLobby(closeButton.dataset.cancel);
     if (resetButton) resetFilters();
+    if (inviteButton) copyLobbyInvite(inviteButton.dataset.copyInvite);
+    if (connectButton) copyText(connectButton.dataset.copyConnect, 'Команда подключения скопирована.');
+    if (resultButton) submitMatchResult(resultButton.dataset.result, resultButton.dataset.winner);
   });
   $('#modal-backdrop').addEventListener('click', (event) => {
     if (event.target === $('#modal-backdrop') || event.target.closest('[data-close-modal]')) closeModal();
@@ -679,13 +785,21 @@
 
   $('#steam-login-button')?.addEventListener('click', startSteamLogin);
   $('#profile-steam-login')?.addEventListener('click', startSteamLogin);
+  $('#host-server-open')?.addEventListener('click', openServerNodeModal);
+  $('#sidebar-host-server')?.addEventListener('click', openServerNodeModal);
+  $('#server-node-form')?.addEventListener('submit', registerServerNode);
+  $('#copy-server-node-command')?.addEventListener('click', () => copyText($('#server-node-command').textContent, 'Команды агента скопированы.'));
+  $$('[data-ladder-format]').forEach((button) => button.addEventListener('click', () => {
+    state.ladderFormat = button.dataset.ladderFormat;
+    $$('[data-ladder-format]').forEach((item) => item.classList.toggle('active', item === button));
+    refreshLeaderboard();
+  }));
   $('#supporter-open')?.addEventListener('click', openSupporterModal);
   $('#supporter-pay')?.addEventListener('click', createSupporterInvoice);
   $$('[data-support-amount]').forEach((button) => button.addEventListener('click', () => {
     state.supportAmount = Number(button.dataset.supportAmount);
     updateSupportAmount();
   }));
-  $$('[data-server-mode]').forEach((button) => button.addEventListener('click', () => selectServerMode(button.dataset.serverMode)));
   $$('#map-picker [data-map]').forEach((button) => button.addEventListener('click', () => chooseMap(button.dataset.map)));
   $$('#region-picker [data-region]').forEach((button) => button.addEventListener('click', () => chooseRegion(button.dataset.region)));
   window.addEventListener('focus', refreshProfile);

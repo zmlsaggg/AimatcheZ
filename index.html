@@ -27,10 +27,12 @@
     </a>
 
     <nav class="main-nav" aria-label="Основная навигация">
-      <a class="nav-link active" href="#matches">Лобби <span class="nav-dot"></span></a>
+      <a class="nav-link active" href="#matches">Матчи <span class="nav-dot"></span></a>
+      <a class="nav-link" href="#ladder">Рейтинг</a>
     </nav>
 
     <div class="top-actions">
+      <button class="button-support host-server-open" id="host-server-open" type="button">Добавить сервер <span aria-hidden="true">↗</span></button>
       <button class="button-support" id="supporter-open" type="button"><span aria-hidden="true">♥</span><span>Поддержать</span></button>
       <button class="steam-login-button" id="steam-login-button" type="button"><span class="steam-symbol" aria-hidden="true">S</span> Войти через Steam</button>
       <button class="profile-button" id="profile-button" type="button">
@@ -88,7 +90,7 @@
     <section class="stats-strip shell" aria-label="Статистика лобби">
       <div class="stat-item"><span class="stat-label">АКТИВНЫЕ ЛОББИ</span><strong id="stat-lobbies">0</strong></div>
       <div class="stat-item"><span class="stat-label">ИГРОКИ В ЛОББИ</span><strong id="stat-players">0</strong></div>
-      <div class="stat-item"><span class="stat-label">СЛОТ 5v5</span><strong id="stat-5v5">0<span class="stat-total">/1</span></strong></div>
+      <div class="stat-item"><span class="stat-label">СЕРВЕРОВ ОНЛАЙН</span><strong id="stat-servers">0</strong></div>
       <div class="stat-status"><span class="status-orbit"><i></i></span><div><b id="system-status-title">Ожидает подключения API</b><span id="system-status-note">Общие лобби · Синхронизация с сервером</span></div></div>
     </section>
 
@@ -105,7 +107,7 @@
           <button class="format-tab active" data-filter="all" type="button">Все <span id="count-all">0</span></button>
           <button class="format-tab" data-filter="1v1" type="button">1 <i>vs</i> 1 <span id="count-1v1">0</span></button>
           <button class="format-tab" data-filter="2v2" type="button">2 <i>vs</i> 2 <span id="count-2v2">0</span></button>
-          <button class="format-tab" data-filter="5v5" type="button">5 <i>vs</i> 5 <span id="count-5v5">0</span></button>
+          
         </div>
         <div class="toolbar-tools">
           <label class="search-box">
@@ -130,22 +132,34 @@
         </div>
 
         <aside class="sidebar">
-          <div class="side-card global-card">
-            <div class="side-card-top"><span class="side-kicker">GLOBAL LIMIT</span><span class="limit-badge"><i></i> 1 SLOT</span></div>
-            <div class="global-title">5 <span>vs</span> 5</div>
-
-            <div class="global-track"><span id="global-track-fill"></span></div>
-            <div class="global-foot"><span>Занято</span><b id="global-state">0 / 1</b></div>
+          <div class="side-card global-card pool-card">
+            <div class="side-card-top"><span class="side-kicker">COMMUNITY POOL</span><span class="limit-badge"><i></i> LIVE</span></div>
+            <div class="global-title"><span id="pool-online">0</span> <small>СЕРВЕРОВ</small></div>
+            <div class="global-track"><span id="pool-track-fill"></span></div>
+            <div class="global-foot"><span>Свободные места</span><b id="pool-free-slots">0</b></div>
+            <p class="pool-region-label" id="pool-region-label">Нет активных узлов</p>
           </div>
-
           <div class="side-card capacity-card">
-            <div class="side-title"><span class="side-icon">◈</span> РАСПРЕДЕЛЕНИЕ СЛОТОВ</div>
-            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-orange"></i> 1v1</span><b>2 слота</b><span class="capacity-max">× 5 матчей</span></div>
-            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-lime"></i> 2v2</span><b>4 слота</b><span class="capacity-max">× 2 матча</span></div>
-            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-blue"></i> 5v5</span><b>10 слотов</b><span class="capacity-max">× 1 матч</span></div>
-            <div class="capacity-foot">Расчёт для одного сервера с лимитом в 10 игроков.</div>
+            <div class="side-title"><span class="side-icon">◈</span> РЕЙТИНГОВЫЕ РЕЖИМЫ</div>
+            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-orange"></i> 1v1</span><b>Отдельный ELO</b></div>
+            <div class="capacity-row"><span class="capacity-format"><i class="format-dot dot-lime"></i> 2v2</span><b>Отдельный ELO</b></div>
+            <div class="capacity-foot">Рейтинг меняется после подтверждения результата всеми участниками.</div>
+            <button class="button button-secondary pool-add-button" id="sidebar-host-server" type="button">Добавить свой сервер <span>↗</span></button>
           </div>
         </aside>
+      </div>
+    </section>
+
+    <section class="ladder-section shell" id="ladder">
+      <div class="section-heading ladder-heading">
+        <div><h2>РЕЙТИНГОВАЯ <span>ТАБЛИЦА.</span></h2><p>Победы и поражения в отдельных ладдерах 1v1 и 2v2.</p></div>
+        <div class="ladder-tabs" role="group" aria-label="Формат рейтинга">
+          <button class="ladder-tab active" data-ladder-format="1v1" type="button">1v1</button>
+          <button class="ladder-tab" data-ladder-format="2v2" type="button">2v2</button>
+        </div>
+      </div>
+      <div class="leaderboard-list" id="leaderboard-list" aria-live="polite">
+        <div class="leaderboard-empty">Рейтинг появится после первых подтверждённых матчей.</div>
       </div>
     </section>
 
@@ -169,25 +183,19 @@
           <div class="format-choice-grid">
             <button class="format-choice selected" data-format="1v1" type="button"><span class="choice-number">01 / 01</span><b>1 <i>vs</i> 1</b><small>2 игрока · 2 слота</small><span class="choice-check">✓</span></button>
             <button class="format-choice" data-format="2v2" type="button"><span class="choice-number">02 / 02</span><b>2 <i>vs</i> 2</b><small>4 игрока · 4 слота</small><span class="choice-check">✓</span></button>
-            <button class="format-choice format-choice-wide" data-format="5v5" type="button"><span class="choice-number">05 / 05</span><b>5 <i>vs</i> 5</b><small>10 игроков · 10 слотов</small><span class="choice-check">✓</span></button>
+            
           </div>
           <div class="format-warning" id="format-warning" hidden></div>
         </div>
 
         <div class="form-section">
           <div class="form-section-head"><span class="form-step">02</span><div><b>Игровой сервер</b></div></div>
-          <div class="server-mode-grid">
-            <button class="server-mode-card server-mode-auto selected" data-server-mode="auto" type="button" disabled aria-pressed="true">
-              <span class="server-mode-kicker">AUTO</span><b>Автоматически</b><small>Провайдер серверов пока не подключён</small><span class="server-mode-badge">СКОРО</span>
-            </button>
-            <button class="server-mode-card" data-server-mode="manual" type="button" aria-pressed="false">
-              <span class="server-mode-kicker">HOST</span><b>Свой сервер</b><small>Указать готовый CS2-сервер</small><span class="server-mode-arrow">↗</span>
-            </button>
+          <div class="server-auto-card">
+            <span class="server-auto-icon"><i></i><i></i><i></i></span>
+            <div><b>Автоматический подбор</b><small>Сайт сам назначит свободный CS2-сервер по карте, региону и слотам. IP вводить не нужно.</small></div>
+            <span class="server-auto-status">AUTO</span>
           </div>
-          <p class="server-provider-note" id="server-provider-note">Автовыделение появится после подключения игрового хостинга. Пока можно использовать свой сервер.</p>
-          <div class="form-grid manual-server-fields" id="manual-server-fields" hidden>
-            <label class="field field-full"><span>АДРЕС СВОЕГО СЕРВЕРА <i>*</i></span><input id="server-address" name="serverAddress" placeholder="IP:PORT, например 123.45.67.89:27015" autocomplete="off" maxlength="253"><small>Ручной режим для уже работающего игрового сервера.</small></label>
-          </div>
+          <p class="server-provider-note" id="server-provider-note">Сервер выбирается из доступных узлов сообщества. Если свободных узлов нет, лобби не будет опубликовано.</p>
         </div>
 
         <div class="form-section picker-section">
@@ -234,7 +242,7 @@
           <div class="reservation-note" id="reservation-note">Слоты будут зарезервированы в общей базе.</div>
         </div>
         <div class="form-error" id="create-error" role="alert" hidden></div>
-        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" id="publish-lobby" type="submit" disabled>Опубликовать лобби <span>↗</span></button></div>
+        <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" id="publish-lobby" type="submit">Создать матч <span>↗</span></button></div>
       </form>
     </section>
 
@@ -258,6 +266,10 @@
         <span class="supporter-status" id="supporter-status" hidden>SUPPORTER</span>
       </div>
       <button class="steam-connect-wide" id="profile-steam-login" type="button"><span class="steam-symbol" aria-hidden="true">S</span> Войти через Steam</button>
+      <div class="profile-rating-grid">
+        <div class="profile-rating-card"><small>ЛАДДЕР 1v1</small><b id="rating-1v1">1000</b><span id="record-1v1">0W · 0L</span></div>
+        <div class="profile-rating-card"><small>ЛАДДЕР 2v2</small><b id="rating-2v2">1000</b><span id="record-2v2">0W · 0L</span></div>
+      </div>
       <form id="profile-form">
         <label class="field field-full"><span>ИГРОВОЙ НИКНЕЙМ</span><input id="nickname-input" maxlength="16" minlength="3" placeholder="От 3 до 16 символов" autocomplete="nickname" required></label>
         <div class="form-error" id="profile-error" role="alert" hidden></div>
@@ -279,6 +291,26 @@
       <div class="supporter-payment-note" id="supporter-payment-note">Войди через Steam, чтобы привязать поддержку к профилю.</div>
       <div class="form-error" id="supporter-error" role="alert" hidden></div>
       <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Закрыть</button><button class="button button-primary" id="supporter-pay" type="button">Поддержать · 5 USDT <span>↗</span></button></div>
+    </section>
+    <section class="modal modal-compact server-node-modal" id="server-node-modal" role="dialog" aria-modal="true" aria-labelledby="server-node-title" hidden>
+      <div class="modal-head"><div><h2 id="server-node-title">ДОБАВИТЬ <span>CS2-СЕРВЕР.</span></h2></div><button class="icon-button" data-close-modal type="button" aria-label="Закрыть">×</button></div>
+      <p class="server-node-intro">Для владельцев бесплатных серверов и участников сообщества. IP указывается один раз при регистрации узла, обычные игроки его не вводят.</p>
+      <form id="server-node-form">
+        <div id="server-node-inputs">
+          <label class="field field-full"><span>НАЗВАНИЕ УЗЛА</span><input id="server-node-name" maxlength="32" placeholder="Например, Frankfurt public node"></label>
+          <label class="field field-full"><span>АДРЕС CS2-СЕРВЕРА <i>*</i></span><input id="server-node-address" required placeholder="IP или домен:порт" autocomplete="off"></label>
+          <label class="field field-full"><span>РЕГИОН</span><select id="server-node-region"><option value="AUTO">Определить автоматически</option><option value="RU">Россия</option><option value="EU North">Север Европы</option><option value="EU West">Запад Европы</option><option value="EU East">Восток Европы</option><option value="Central Europe">Центральная Европа</option><option value="Other">Другой</option></select></label>
+          <label class="field field-full"><span>СЛОТОВ В СЕРВЕРЕ</span><select id="server-node-slots"><option value="14">14 слотов</option><option value="12">12 слотов</option><option value="10">10 слотов</option><option value="8">8 слотов</option><option value="6">6 слотов</option><option value="4">4 слота</option><option value="2">2 слота</option></select></label>
+          <div class="form-error" id="server-node-error" role="alert" hidden></div>
+          <div class="modal-actions"><button class="button button-secondary" data-close-modal type="button">Отмена</button><button class="button button-primary" type="submit">Добавить узел <span>↗</span></button></div>
+        </div>
+      </form>
+      <div class="server-node-agent" id="server-node-agent" hidden>
+        <div class="server-node-success"><i></i> Узел зарегистрирован. Токен показывается только сейчас.</div>
+        <p>На компьютере/сервере, который видит игровой UDP-порт, запусти агент из папки <code>server-agent</code>:</p>
+        <pre id="server-node-command"></pre>
+        <button class="button button-primary" id="copy-server-node-command" type="button">Скопировать команды</button>
+      </div>
     </section>
   </div>
 
