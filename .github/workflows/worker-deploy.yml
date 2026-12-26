@@ -56,8 +56,11 @@ jobs:
           curl --fail --silent --show-error "$BASE/api/servers/pool" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (!Number.isFinite(p.online) || !Number.isFinite(p.freeSlots) || !Array.isArray(p.regions)) process.exit(1); console.log("Community pool endpoint OK");})'
           curl --fail --silent --show-error "$BASE/api/ladder?format=1v1" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.format !== "1v1" || !Array.isArray(p.players)) process.exit(1); console.log("1v1 ladder endpoint OK");})'
           curl --fail --silent --show-error "$BASE/api/ladder?format=2v2" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (p.format !== "2v2" || !Array.isArray(p.players)) process.exit(1); console.log("2v2 ladder endpoint OK");})'
+          echo "Smoke check: GET /api/game-catalog"
           curl --fail --silent --show-error "$BASE/api/game-catalog" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); const ids=(p.games||[]).map(g=>g.id); for (const id of ["standoff2","mlbb","brawlstars","cs16","cs2"]) if (!ids.includes(id)) process.exit(1); console.log("Multi-game catalog OK");})'
+          echo "Smoke check: GET /api/game-lobbies"
           curl --fail --silent --show-error "$BASE/api/game-lobbies" | node -e 'let s=""; process.stdin.on("data",d=>s+=d); process.stdin.on("end",()=>{const p=JSON.parse(s); if (!Array.isArray(p.lobbies)) process.exit(1); console.log("Multi-game lobby list OK");})'
+          echo "Smoke check: POST /api/session"
           SESSION_JSON="$(curl --fail --silent --show-error -X POST -H "content-type: application/json" -d '{}' "$BASE/api/session")"
           SESSION_TOKEN="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).token)' "$SESSION_JSON")"
           GAME_SESSION_B_JSON="$(curl --fail --silent --show-error -X POST -H "content-type: application/json" -d '{}' "$BASE/api/session")"
