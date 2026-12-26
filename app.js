@@ -14,7 +14,7 @@
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
-  const state = { lobbies: [], session: null, online: false, filter: 'all', loading: false, supportAmount: 5, ladderFormat: '1v1', inviteHandled: false, serverPool: { online: 0, freeSlots: 0, regions: [] } };
+  const state = { lobbies: [], session: null, online: false, filter: 'all', loading: false, supportAmount: 5, ladderFormat: '1v1', inviteHandled: false, serverProvider: 'community_pool', serverPool: { online: 0, freeSlots: 0, regions: [] } };
   let selectedFormat = '1v1';
   let currentJoinId = null;
   let capacityTimer = null;
@@ -188,14 +188,24 @@
     const isHost = lobby.hostId === state.session?.id;
     const ownPlayer = lobby.players.some((player) => player.id === state.session?.id);
     const title = lobby.title || (lobby.format + ' · ' + lobby.map);
-    const status = full ? 'СОСТАВ СОБРАН' : 'ИЩУТ ИГРОКОВ';
+    const serverStarting = lobby.serverState === 'starting';
+    const serverFailed = lobby.serverState === 'failed';
+    const status = full
+      ? serverStarting ? 'СЕРВЕР ЗАПУСКАЕТСЯ' : serverFailed ? 'СЕРВЕР НЕДОСТУПЕН' : 'СОСТАВ СОБРАН'
+      : 'ИЩУТ ИГРОКОВ';
     const hostAvatar = avatarMarkup(lobby.hostAvatarUrl, lobby.hostName.trim().charAt(0).toLocaleUpperCase('ru-RU') || 'H');
     const hostSupporter = lobby.hostSupporterSince ? '<span class="supporter-mark" title="Поддерживает проект">★ SUPPORTER</span>' : '';
-    const connectMarkup = full && ownPlayer
-      ? '<div class="lobby-connect-actions"><a class="button button-primary" href="steam://connect/' + escapeHtml(lobby.serverAddress) + '">Подключиться через Steam <span>↗</span></a><button type="button" class="copy-connect" data-copy-connect="' + escapeHtml('connect ' + lobby.serverAddress) + '">Копировать connect</button></div>'
-      : '';
+    const connectMarkup = full && ownPlayer && !serverStarting && !serverFailed
+      ? '<div class="lobby-connect-actions"><a class="button button-primary" href="' + escapeHtml(lobby.connectUrl || ('steam://connect/' + lobby.serverAddress)) + '">Подключиться через Steam <span>↗</span></a><button type="button" class="copy-connect" data-copy-connect="' + escapeHtml(lobby.connectCommand || ('connect ' + lobby.serverAddress)) + '">Копировать connect</button></div>'
+      : full && ownPlayer && serverStarting
+        ? '<div class="match-result">Сервер запускается. Кнопка подключения появится автоматически.</div>'
+        : full && ownPlayer && serverFailed
+          ? '<div class="match-result disputed">Сервер не ответил. Хосту нужно проверить его панель.</div>'
+          : '';
     const actionMarkup = full
-      ? (ownPlayer ? '<span class="match-ready-label">Состав собран · сервер готов</span>' : '<button class="button button-secondary" type="button" disabled>Состав собран</button>')
+      ? (ownPlayer
+        ? serverStarting ? '<span class="match-ready-label">Состав собран · запускаем CS2</span>' : serverFailed ? '<span class="match-ready-label">Сервер требует проверки</span>' : '<span class="match-ready-label">Состав собран · сервер готов</span>'
+        : '<button class="button button-secondary" type="button" disabled>Состав собран</button>')
       : isHost
         ? '<button class="button button-secondary" type="button" disabled>Ты хост</button>'
         : ownPlayer
@@ -327,9 +337,11 @@
     $('#reservation-slots').setAttribute('aria-label', spec.slots + ' слотов будут зарезервированы');
     $$('#reservation-slots i').forEach((slot, index) => slot.classList.toggle('reserved', index < spec.slots));
     $('#format-warning').hidden = true;
-    $('#reservation-note').textContent = state.online
-      ? 'Сервер будет назначен автоматически из доступного пула сообщества.'
-      : 'Нет соединения с общей базой.';
+    $('#reservation-note').textContent = !state.online
+      ? 'Нет соединения с общей базой.'
+      : state.serverProvider === 'pingless'
+        ? 'Удалённый CS2-сервер запустится автоматически. Одновременно доступен один матч.'
+        : 'Сервер будет назначен автоматически из доступного пула сообщества.';
   }
 
   async function createLobby(event) {
@@ -705,7 +717,8 @@
         localStorage.setItem(TOKEN_KEY, created.token);
         state.session = created.user;
       }
-      await api('/api/health');
+      const health = await api('/api/health');
+      state.serverProvider = health.serverProvisioning || 'community_pool';
       state.online = true;
       setConnection('online');
       updateProfileUI();
