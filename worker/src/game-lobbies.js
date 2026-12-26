@@ -150,7 +150,7 @@ async function gameLobbyById(env, id, viewerId = null) {
   lobby.isParticipant = isParticipant;
   lobby.roomReady = game?.roomType === "server"
     ? Boolean(lobby.serverAddress)
-    : Boolean(lobby.roomCode);
+    : Boolean(lobby.roomCode || lobby.roomNote);
 
   if (isParticipant) {
     lobby.room = {
@@ -269,8 +269,8 @@ async function publishGameRoom(request, env, session, id) {
     serverAddress = gameAddress(body.serverAddress);
   } else {
     roomCode = String(body.code || "").trim().replace(/\s+/g, " ").slice(0, 48);
-    if (roomCode.length < 2) {
-      throw new GameRouteError(400, "ROOM_CODE_REQUIRED", "Укажи код или ID комнаты, созданной в самой игре.");
+    if (roomCode.length < 2 && !(lobby.gameId === "brawlstars" && roomNote.length >= 3)) {
+      throw new GameRouteError(400, "ROOM_CODE_REQUIRED", "Укажи код комнаты или примечание о приглашении внутри игры.");
     }
   }
 
