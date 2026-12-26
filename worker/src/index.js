@@ -136,6 +136,16 @@ function databaseError(error) {
   return new ApiError(500, "DATABASE_ERROR", "Ошибка базы данных. Попробуй ещё раз.");
 }
 
+async function optionalSession(request, env) {
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer\\s+([A-Za-z0-9_-]{32,})$/);
+  if (!match) return null;
+  const tokenHash = await sha256(match[1]);
+  return env.DB.prepare(
+    "SELECT id FROM sessions WHERE token_hash = ? AND expires_at > ?"
+  ).bind(tokenHash, Date.now()).first();
+}
+
 async function requireSession(request, env) {
   const authorization = request.headers.get("authorization") || "";
   const match = authorization.match(/^Bearer\s+([A-Za-z0-9_-]{32,})$/);
@@ -156,7 +166,7 @@ async function expireLobbies(env) {
 
 async function lobbyById(env, id) {
   const lobby = await env.DB.prepare(
-    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_node_id AS serverNodeId, l.server_key AS serverKey, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE l.id = ?"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_node_id AS serverNodeId, l.server_key AS serverKey, l.server_state AS serverState, l.server_password AS serverPassword, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE l.id = ?"
   ).bind(id).first();
   if (!lobby) return null;
   const players = await env.DB.prepare(
@@ -167,15 +177,19 @@ async function lobbyById(env, id) {
     "SELECT winner_team AS winnerTeam, status, resolved_at AS resolvedAt, (SELECT COUNT(*) FROM match_result_votes WHERE lobby_id = ?) AS votes FROM match_results WHERE lobby_id = ?"
   ).bind(id, id).first();
   if (result) lobby.matchResult = { ...result, required: lobby.playerLimit };
-  lobby.connectUrl = "steam://connect/" + lobby.serverAddress;
+  const password = String(lobby.serverPassword || "");
+  lobby.connectUrl = "steam://connect/" + lobby.serverAddress + (password ? "/" + password : "");
+  lobby.connectCommand = "connect " + lobby.serverAddress + (password ? "; password " + password : "");
+  delete lobby.serverPassword;
   delete lobby.serverKey;
   return lobby;
 }
 
-async function listLobbies(env) {
+async function listLobbies(env, viewerId = null) {
+  await refreshPinglessProvisioning(env);
   await expireLobbies(env);
   const result = await env.DB.prepare(
-    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_node_id AS serverNodeId, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE " + ACTIVE + " ORDER BY l.created_at DESC"
+    "SELECT l.id, l.format, l.title, l.map, l.region, l.server_address AS serverAddress, l.server_node_id AS serverNodeId, l.server_state AS serverState, l.server_password AS serverPassword, l.host_id AS hostId, l.host_name AS hostName, s.avatar_url AS hostAvatarUrl, s.supporter_since AS hostSupporterSince, l.reserved_slots AS reservedSlots, l.player_limit AS playerLimit, l.team_size AS teamSize, l.status, l.created_at AS createdAt, l.expires_at AS expiresAt FROM lobbies l LEFT JOIN sessions s ON s.id = l.host_id WHERE " + ACTIVE + " ORDER BY l.created_at DESC"
   ).all();
   const lobbies = result.results || [];
   if (!lobbies.length) return [];
@@ -205,9 +219,17 @@ async function listLobbies(env) {
     return {
       ...lobby,
       players: byLobby.get(lobby.id) || [],
-      connectUrl: "steam://connect/" + lobby.serverAddress,
       ...(matchResult ? { matchResult: { ...matchResult, required: lobby.playerLimit } } : {})
     };
+    const isParticipant = Boolean(viewerId) &&
+      (lobby.hostId === viewerId || lobby.players.some((player) => player.id === viewerId));
+    const password = isParticipant ? String(lobby.serverPassword || "") : "";
+    lobby.connectUrl = "steam://connect/" + lobby.serverAddress + (password ? "/" + password : "");
+    if (isParticipant) {
+      lobby.connectCommand = "connect " + lobby.serverAddress + (password ? "; password " + password : "");
+    }
+    delete lobby.serverPassword;
+    return lobby;
   });
 }
 
@@ -235,6 +257,15 @@ async function joinLobby(request, env, session, id) {
     ).bind(id, session.id, session.nickname, team, Date.now()).run();
   } catch (error) {
     throw databaseError(error);
+  }
+  if (pinglessConfigured(env)) {
+    await refreshPinglessProvisioning(env);
+    const joinedLobby = await env.DB.prepare(
+      "SELECT status, server_state AS serverState FROM lobbies WHERE id = ?"
+    ).bind(id).first();
+    if (joinedLobby?.status === "ready" && joinedLobby.serverState === "ready") {
+      await startPinglessRoundIfReady(env, id);
+    }
   }
   const lobby = await lobbyById(env, id);
   if (!lobby) throw new ApiError(404, "LOBBY_NOT_FOUND", "Лобби не найдено.");
@@ -433,6 +464,193 @@ async function availableServerNodes(env, region, map, requiredSlots) {
       Number(b.lastHeartbeatAt) - Number(a.lastHeartbeatAt));
 }
 
+
+function pinglessConfigured(env) {
+  return Boolean(env.PINGLESS_API_TOKEN && env.PINGLESS_SERVER_ID && env.PINGLESS_CONNECT_ADDRESS);
+}
+
+function pinglessServerId(env) {
+  const id = String(env.PINGLESS_SERVER_ID || "").trim();
+  if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
+    throw new ApiError(503, "PINGLESS_SERVER_NOT_CONFIGURED", "Не задан корректный ID CS2-сервера PingLess в настройках Worker.");
+  }
+  return id;
+}
+
+async function pinglessRequest(env, path, options = {}) {
+  const base = String(env.PINGLESS_API_BASE || "https://dash.pingless.org").replace(/\\/+$/, "");
+  const headers = {
+    accept: "application/json",
+    authorization: "Bearer " + env.PINGLESS_API_TOKEN,
+    ...(options.body === undefined ? {} : { "content-type": "application/json" })
+  };
+  let response;
+  try {
+    response = await fetch(base + path, {
+      method: options.method || "GET",
+      headers,
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      signal: AbortSignal.timeout(10_000)
+    });
+  } catch {
+    throw new ApiError(502, "PINGLESS_UNREACHABLE", "Не удалось связаться с API PingLess. Попробуй ещё раз.");
+  }
+
+  const raw = await response.text();
+  let payload = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { payload = { message: raw.slice(0, 300) }; }
+  if (!response.ok) {
+    const detail = payload?.errors?.[0]?.detail || payload?.message || payload?.error || ("HTTP " + response.status);
+    const code = response.status === 401 || response.status === 403
+      ? "PINGLESS_AUTH_FAILED"
+      : "PINGLESS_REQUEST_FAILED";
+    throw new ApiError(502, code, "PingLess API отклонил запрос: " + String(detail).slice(0, 240));
+  }
+  return payload;
+}
+
+async function pinglessCurrentState(env) {
+  const id = pinglessServerId(env);
+  const payload = await pinglessRequest(env, "/api/client/servers/" + encodeURIComponent(id) + "/resources");
+  const attributes = payload?.attributes || payload?.data?.attributes || payload?.data || payload;
+  return String(attributes?.current_state || attributes?.state || "").toLowerCase();
+}
+
+async function pinglessPower(env, signal) {
+  const id = pinglessServerId(env);
+  return pinglessRequest(env, "/api/client/servers/" + encodeURIComponent(id) + "/power", {
+    method: "POST",
+    body: { signal }
+  });
+}
+
+async function pinglessCommand(env, command) {
+  const id = pinglessServerId(env);
+  return pinglessRequest(env, "/api/client/servers/" + encodeURIComponent(id) + "/command", {
+    method: "POST",
+    body: { command }
+  });
+}
+
+function pinglessMapName(map) {
+  const slug = mapSlug(map);
+  return ["mirage", "dust2", "inferno", "ancient", "nuke", "anubis", "train"].includes(slug)
+    ? "de_" + slug
+    : "de_mirage";
+}
+
+async function configurePinglessMatch(env, map, password) {
+  const commands = [
+    "sv_password " + String(password || ""),
+    "mp_limitteams 0",
+    "mp_autoteambalance 0",
+    "mp_maxrounds 24",
+    "mp_freezetime 15",
+    "mp_roundtime_defuse 1.92",
+    "mp_startmoney 800",
+    "mp_buytime 20",
+    "bot_quota 0",
+    "changelevel " + pinglessMapName(map)
+  ];
+  for (const command of commands) await pinglessCommand(env, command);
+}
+
+async function startPinglessRoundIfReady(env, lobbyId) {
+  const lobby = await env.DB.prepare(
+    "SELECT l.status, l.server_state AS serverState, " +
+    "(SELECT COUNT(*) FROM lobby_players p WHERE p.lobby_id = l.id) AS players " +
+    "FROM lobbies l WHERE l.id = ?"
+  ).bind(lobbyId).first();
+  if (!lobby || lobby.status !== "ready" || lobby.serverState !== "ready" ||
+      Number(lobby.players || 0) < 2) return;
+
+  const updated = await env.DB.prepare(
+    "UPDATE lobbies SET status = 'in_progress' WHERE id = ? AND status = 'ready' AND server_state = 'ready'"
+  ).bind(lobbyId).run();
+  if (!updated.meta?.changes) return;
+  await pinglessCommand(env, "mp_warmup_end");
+  await pinglessCommand(env, "mp_restartgame 1");
+}
+
+async function refreshPinglessProvisioning(env) {
+  if (!pinglessConfigured(env)) return;
+  const serverKey = "pingless:" + pinglessServerId(env);
+  const lobby = await env.DB.prepare(
+    "SELECT id, map, server_password AS serverPassword FROM lobbies WHERE server_key = ? " +
+    "AND server_state = 'starting' AND " + ACTIVE + " ORDER BY created_at ASC LIMIT 1"
+  ).bind(serverKey).first();
+  if (!lobby) return;
+
+  try {
+    const state = await pinglessCurrentState(env);
+    if (state !== "running") return;
+    await configurePinglessMatch(env, lobby.map, lobby.serverPassword);
+    await env.DB.prepare(
+      "UPDATE lobbies SET server_state = 'ready' WHERE id = ? AND server_state = 'starting'"
+    ).bind(lobby.id).run();
+    await startPinglessRoundIfReady(env, lobby.id);
+  } catch (error) {
+    if (error instanceof ApiError &&
+        ["PINGLESS_AUTH_FAILED", "PINGLESS_SERVER_NOT_CONFIGURED"].includes(error.code)) {
+      await env.DB.prepare(
+        "UPDATE lobbies SET server_state = 'failed' WHERE id = ? AND server_state = 'starting'"
+      ).bind(lobby.id).run();
+    }
+  }
+}
+
+async function createPinglessLobby(request, env, session, format, spec, map, region, title) {
+  const address = serverAddress(env.PINGLESS_CONNECT_ADDRESS);
+  const serverId = pinglessServerId(env);
+  const serverKey = "pingless:" + serverId;
+  const active = await env.DB.prepare(
+    "SELECT id FROM lobbies WHERE server_key = ? AND " + ACTIVE + " AND expires_at > ? LIMIT 1"
+  ).bind(serverKey, Date.now()).first();
+  if (active) {
+    throw new ApiError(409, "PINGLESS_SERVER_BUSY", "Бесплатный сервер сейчас занят другим лобби. Дождись завершения текущего матча.");
+  }
+
+  let state = await pinglessCurrentState(env);
+  if (!state) throw new ApiError(502, "PINGLESS_STATE_UNKNOWN", "PingLess не вернул состояние игрового сервера.");
+  if (state === "suspended") {
+    await pinglessRequest(env, "/api/client/servers/" + encodeURIComponent(serverId) + "/pingless/renewal/renew", {
+      method: "POST",
+      body: {}
+    });
+    state = await pinglessCurrentState(env);
+  }
+  const alreadyRunning = state === "running";
+  if (!alreadyRunning && !["starting", "installing", "transferring"].includes(state)) {
+    await pinglessPower(env, "start");
+  }
+
+  const id = randomId();
+  const now = Date.now();
+  const expiresAt = now + LOBBY_TTL;
+  const password = randomToken().slice(0, 12);
+  const serverState = alreadyRunning ? "ready" : "starting";
+
+  if (alreadyRunning) await configurePinglessMatch(env, map, password);
+
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO lobbies (id, format, title, map, region, server_address, server_key, host_id, host_name, reserved_slots, player_limit, team_size, status, created_at, expires_at, server_node_id, server_state, server_password) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, NULL, ?, ?)"
+      ).bind(id, format, title, map, region, address.display, serverKey, session.id, session.nickname,
+        spec.slots, spec.players, spec.teamSize, now, expiresAt, serverState, password),
+      env.DB.prepare(
+        "INSERT INTO lobby_players (lobby_id, player_id, nickname, team, joined_at) VALUES (?, ?, ?, 'A', ?)"
+      ).bind(id, session.id, session.nickname, now)
+    ]);
+  } catch (error) {
+    throw databaseError(error);
+  }
+
+  if (alreadyRunning) await startPinglessRoundIfReady(env, id);
+  return json({ lobby: await lobbyById(env, id) }, 201);
+}
+
 async function createLobby(request, env, session) {
   if (!session.steamId) throw new ApiError(403, "STEAM_REQUIRED", "Для рейтингового матча сначала войди через Steam.");
   const body = await readJson(request);
@@ -442,6 +660,9 @@ async function createLobby(request, env, session) {
   const map = MAPS.includes(body.map) ? body.map : "Mirage";
   const region = body.region === "AUTO" ? inferredRegion(request) : REGIONS.includes(body.region) ? body.region : inferredRegion(request);
   const title = String(body.title || "").trim().slice(0, 36);
+  if (pinglessConfigured(env)) {
+    return createPinglessLobby(request, env, session, format, spec, map, region, title);
+  }
   const id = randomId();
   const now = Date.now();
   const expiresAt = now + LOBBY_TTL;
@@ -833,7 +1054,8 @@ async function handle(request, env) {
       steamAuthConfigured: true,
       steamProfileSource: "public_profile_xml_optional",
       cryptoPayConfigured: Boolean(env.CRYPTOPAY_API_TOKEN),
-      serverProvisioning: "community_pool",
+      serverProvisioning: pinglessConfigured(env) ? "pingless" : "community_pool",
+      pinglessConfigured: pinglessConfigured(env),
       ratedFormats: ["1v1", "2v2"]
     });
   }
@@ -841,7 +1063,10 @@ async function handle(request, env) {
   if (path === "/api/auth/steam/callback" && method === "GET") return steamAuthCallback(request, env);
   if (path === "/api/payments/cryptopay/webhook" && method === "POST") return cryptoPayWebhook(request, env);
   if (path === "/api/session" && method === "POST") return createSession(request, env);
-  if (path === "/api/lobbies" && method === "GET") return json({ lobbies: await listLobbies(env) });
+  if (path === "/api/lobbies" && method === "GET") {
+    const viewer = await optionalSession(request, env);
+    return json({ lobbies: await listLobbies(env, viewer?.id || null) });
+  }
   if (path === "/api/servers/pool" && method === "GET") return serverPoolSummary(env);
   if (path === "/api/ladder" && method === "GET") return leaderboard(env, request);
   const heartbeatMatch = path.match(/^\/api\/server-nodes\/([0-9a-f-]+)\/heartbeat$/i);
@@ -880,6 +1105,16 @@ async function handle(request, env) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    if (!pinglessConfigured(env)) return;
+    const id = pinglessServerId(env);
+    ctx.waitUntil(
+      pinglessRequest(env, "/api/client/servers/" + encodeURIComponent(id) + "/pingless/renewal/renew", {
+        method: "POST",
+        body: {}
+      }).catch(() => undefined)
+    );
+  },
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
     const headers = corsHeaders(origin, env);
