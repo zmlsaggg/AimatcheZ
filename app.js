@@ -746,7 +746,7 @@
     render();
   }
 
-  $('#hero-create').addEventListener('click', openCreateModal);
+  $('#hero-create')?.addEventListener('click', openCreateModal);
   $('#section-create').addEventListener('click', openCreateModal);
   $('#closing-create').addEventListener('click', openCreateModal);
   $('#create-form').addEventListener('submit', createLobby);
