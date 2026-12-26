@@ -32,7 +32,7 @@ Requirements:
 Steps:
 
 1. Sign in through Steam on the site.
-2. Select **Добавить сервер** and enter the server address once, its region, and its maximum player count.
+2. Select **Добавить сервер** and enter the player-facing connect address, optional separate Query Port, region, and maximum player count. FSHOST shows the Query Port separately in the server's Connection info; leave the field blank only when the game and query ports are the same.
 3. Copy the generated PowerShell commands. The node token is shown only once; keep it private.
 4. Clone/download this repository on the machine that will run the agent, open PowerShell in `server-agent/`, paste the generated environment variable commands, then run:
    ```powershell
@@ -41,11 +41,11 @@ Steps:
    ```
 5. Keep the agent process running while the CS2 server is available. The website will include the node in automatic matching after a successful heartbeat.
 
-The agent only monitors a server. It does not create, start, stop, change the map, set a password, or configure teams on that server.
+The agent only monitors a server. It queries the provider's Query Port and reports the separate game connection address to the Worker. It does not create, start, stop, change the map, set a password, or configure teams on that server.
 
 ### Free hosting notes
 
-- **FSHOST Free** can be used only as a server a person has already created and started manually. Its rules do not allow scripts to automatically create free servers. FSHOST free servers are temporary and can shut down when empty, so they are not a guaranteed always-on pool node. The server owner must start it from the provider panel and make it available before it can be selected.
+- **FSHOST Free** can be used only as a server a person has already created and started manually. Its rules do not allow scripts to automatically create free servers. FSHOST exposes a separate Query Port in Connection info, so enter that port in the optional Query Port field. Free servers stop when empty and require a player to join within five minutes after starting, so they are not guaranteed always-on pool nodes. The server owner must start it from the provider panel and join it before it can be selected.
 - **HostMode / self-hosting** can run a CS2 server on a volunteer's Windows or Linux computer. The owner must have enough hardware, a reachable public address, and correct router/UDP port forwarding. This is free to the project, but the volunteer supplies the hardware and internet connection.
 - No paid hosting API or paid donation setup is required for matchmaking.
 
