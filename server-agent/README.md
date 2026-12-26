@@ -17,10 +17,13 @@ $env:AIMATCHEZ_API_URL = "https://aimatchez-api.naikeeblan-c15.workers.dev"
 $env:AIMATCHEZ_SERVER_ID = "SERVER_ID_FROM_SITE"
 $env:AIMATCHEZ_NODE_TOKEN = "ONE_TIME_AGENT_TOKEN"
 $env:AIMATCHEZ_SERVER_ADDRESS = "SERVER_IP:PORT"
+$env:AIMATCHEZ_SERVER_QUERY_PORT = "QUERY_PORT_FROM_PROVIDER"
 npm start
 ```
 
 Keep the terminal open while the server is available. The agent reports an A2S/Source query every 30 seconds. When the query stops responding, the node becomes unavailable for new matches.
+
+If the provider uses one port for both joining and queries, set `AIMATCHEZ_SERVER_QUERY_PORT` to the same port. If it exposes a separate query port (as FSHOST does for CS2), use that value here. The player-facing connect address always remains `AIMATCHEZ_SERVER_ADDRESS`.
 
 ## Linux / macOS
 
