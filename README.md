@@ -51,6 +51,10 @@ The agent only monitors a server. It queries the provider's Query Port and repor
 
 The server must already be running the map selected by the player. Region selection is a preference based on the player's approximate country and the node's declared region; it is **not a live ping measurement**.
 
+## Map card imagery
+
+The map picker uses lazy-loaded Counter-Strike 2 in-game screenshots from [MurkyYT/cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons), pinned to a specific source revision. That project notes that map icons, screenshots, radars, and overview data are Valve Corporation property; the project is not affiliated with or endorsed by Valve. The source project's README requests a link back as appreciated credit.
+
 ## Rating and match results
 
 - 1v1 and 2v2 have separate Elo values.
