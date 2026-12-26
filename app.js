@@ -182,6 +182,7 @@
 
   function renderLobbyCard(lobby) {
     const format = FORMATS[lobby.format];
+    if (!format) return '';
     const filled = lobby.players.length;
     const full = filled >= format.players || lobby.status === 'ready';
     const isHost = lobby.hostId === state.session?.id;
@@ -229,12 +230,11 @@
       '<div class="team-block"><div class="team-caption"><span>КОМАНДА B</span><b>' + lobby.players.filter((p) => p.team === 'B').length + '/' + format.perTeam + '</b></div><div class="player-slots">' + teamSlots(lobby, 'B') + '</div></div></div>' +
       '<div class="lobby-meta"><span><span class="meta-pin">⌖</span>' + escapeHtml(lobby.region) + '</span><span><b>' + (format.players - filled) + '</b> мест свободно</span></div>' +
       '<div class="lobby-meta"><span class="lobby-host">' + hostAvatar + 'Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong>' + hostSupporter + '</span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
-      '<div class="lobby-meta"><span class="lobby-host">' + hostAvatar + 'Хост: <strong>' + escapeHtml(lobby.hostName) + '</strong>' + hostSupporter + '</span><span>' + timeAgo(lobby.createdAt) + '</span></div>' +
       '<div class="lobby-card-footer">' + actionMarkup + '</div>' + connectMarkup + resultMarkup + leaveMarkup + ownerMarkup + '</article>';
   }
 
   function render() {
-    const lobbies = state.lobbies;
+    const lobbies = state.lobbies.filter((lobby) => Boolean(FORMATS[lobby.format]));
     const query = ($('#lobby-search')?.value || '').trim().toLocaleLowerCase('ru-RU');
     const filtered = lobbies.filter((lobby) => {
       const matchesFormat = state.filter === 'all' || lobby.format === state.filter;
@@ -303,6 +303,11 @@
   }
 
   function openCreateModal() {
+    if (!state.session?.steamId) {
+      toast('Для рейтингового матча сначала войди через Steam.', 'error');
+      openProfileModal();
+      return;
+    }
     clearError('create-error');
     $('#lobby-title').value = '';
     selectedFormat = '1v1';
@@ -360,7 +365,11 @@
   function showJoinModal(id) {
     const lobby = state.lobbies.find((item) => item.id === id);
     if (!lobby) return;
-    if (!state.session) return toast('Сессия ещё не подключена.', 'error');
+    if (!state.session?.steamId) {
+      toast('Для рейтингового матча сначала войди через Steam.', 'error');
+      openProfileModal();
+      return;
+    }
     const isHost = lobby.hostId === state.session.id;
     if (isHost || lobby.players.some((player) => player.id === state.session.id)) return;
     const spec = FORMATS[lobby.format];
