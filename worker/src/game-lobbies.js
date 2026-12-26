@@ -287,6 +287,7 @@ async function leaveGameLobby(env, session, id) {
   ).bind(id).first();
   if (!lobby) throw new GameRouteError(404, "LOBBY_NOT_FOUND", "Лобби не найдено или уже закрыто.");
   if (lobby.hostId === session.id) throw new GameRouteError(409, "HOST_MUST_CLOSE", "Создатель должен закрыть лобби.");
+  if (lobby.status === "in_progress") throw new GameRouteError(409, "MATCH_IN_PROGRESS", "Во время матча нельзя покинуть состав. Попроси хоста закрыть лобби после игры.");
   const deleted = await env.DB.prepare(
     "DELETE FROM game_lobby_players WHERE lobby_id = ? AND player_id = ?"
   ).bind(id, session.id).run();
