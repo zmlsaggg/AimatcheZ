@@ -132,7 +132,7 @@ function gameAddress(value) {
           (octets[0] === 192 && octets[1] === 168)) {
         throw new GameRouteError(400, "INVALID_SERVER_ADDRESS", "Укажи публичный IPv4-адрес, доступный обоим игрокам.");
       }
-    } else if (host.length > 253 || host.startsWith(".") || host.endsWith(".") ||
+    } else if (host.length > 253 || labels.length < 2 || host === "localhost" || host.endsWith(".local") || host.startsWith(".") || host.endsWith(".") ||
         !labels.every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))) {
       throw new GameRouteError(400, "INVALID_SERVER_ADDRESS", "Некорректный публичный IP или домен.");
     }
