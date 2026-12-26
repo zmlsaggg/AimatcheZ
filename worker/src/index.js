@@ -159,9 +159,16 @@ async function requireSession(request, env) {
 }
 
 async function expireLobbies(env) {
+  const now = Date.now();
+  const expiredManaged = await env.DB.prepare(
+    "SELECT COUNT(*) AS amount FROM lobbies WHERE server_key LIKE 'pingless:%' AND " + ACTIVE + " AND expires_at <= ?"
+  ).bind(now).first();
   await env.DB.prepare(
     "UPDATE lobbies SET status = 'expired' WHERE " + ACTIVE + " AND expires_at <= ?"
-  ).bind(Date.now()).run();
+  ).bind(now).run();
+  if (Number(expiredManaged?.amount || 0) > 0 && pinglessConfigured(env)) {
+    await pinglessPower(env, "stop").catch(() => undefined);
+  }
 }
 
 async function lobbyById(env, id) {
@@ -290,7 +297,7 @@ async function leaveLobby(env, session, id) {
 async function closeLobby(env, session, id) {
   await expireLobbies(env);
   const existing = await env.DB.prepare(
-    "SELECT host_id AS hostId FROM lobbies WHERE id = ? AND " + ACTIVE
+    "SELECT host_id AS hostId, server_key AS serverKey FROM lobbies WHERE id = ? AND " + ACTIVE
   ).bind(id).first();
   if (!existing) throw new ApiError(404, "LOBBY_NOT_FOUND", "Лобби не найдено или уже закрыто.");
   if (existing.hostId !== session.id) throw new ApiError(403, "NOT_HOST", "Закрыть лобби может только его создатель.");
@@ -298,6 +305,9 @@ async function closeLobby(env, session, id) {
     "UPDATE lobbies SET status = 'closed' WHERE id = ? AND host_id = ? AND " + ACTIVE
   ).bind(id, session.id).run();
   if (!result.meta?.changes) throw new ApiError(409, "CLOSE_CONFLICT", "Лобби уже изменилось. Обнови список.");
+  if (String(existing.serverKey || "").startsWith("pingless:") && pinglessConfigured(env)) {
+    await pinglessPower(env, "stop").catch(() => undefined);
+  }
   return json({ ok: true });
 }
 
@@ -543,6 +553,8 @@ function pinglessMapName(map) {
 async function configurePinglessMatch(env, map, password) {
   const commands = [
     "sv_password " + String(password || ""),
+    "game_type 0",
+    "game_mode 1",
     "mp_limitteams 0",
     "mp_autoteambalance 0",
     "mp_maxrounds 24",
@@ -577,14 +589,21 @@ async function refreshPinglessProvisioning(env) {
   if (!pinglessConfigured(env)) return;
   const serverKey = "pingless:" + pinglessServerId(env);
   const lobby = await env.DB.prepare(
-    "SELECT id, map, server_password AS serverPassword FROM lobbies WHERE server_key = ? " +
+    "SELECT id, map, server_password AS serverPassword, created_at AS createdAt FROM lobbies WHERE server_key = ? " +
     "AND server_state = 'starting' AND " + ACTIVE + " ORDER BY created_at ASC LIMIT 1"
   ).bind(serverKey).first();
   if (!lobby) return;
 
   try {
     const state = await pinglessCurrentState(env);
-    if (state !== "running") return;
+    if (state !== "running") {
+      if (Date.now() - Number(lobby.createdAt || Date.now()) > 10 * 60 * 1000) {
+        await env.DB.prepare(
+          "UPDATE lobbies SET server_state = 'failed' WHERE id = ? AND server_state = 'starting'"
+        ).bind(lobby.id).run();
+      }
+      return;
+    }
     await configurePinglessMatch(env, lobby.map, lobby.serverPassword);
     await env.DB.prepare(
       "UPDATE lobbies SET server_state = 'ready' WHERE id = ? AND server_state = 'starting'"
