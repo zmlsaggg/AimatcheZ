@@ -3,7 +3,7 @@
 
   const TOKEN_KEY = 'aimatchez.session.token.v1';
   const API_BASE = String(window.AIMATCHEZ_API_URL || '').trim().replace(/\/+$/, '');
-  const POLL_INTERVAL = 15000;
+  const POLL_INTERVAL = 60000;
   const FORMATS = {
     '1v1': { players: 2, perTeam: 1, slots: 2 },
     '2v2': { players: 4, perTeam: 2, slots: 4 }
@@ -20,6 +20,8 @@
   let capacityTimer = null;
   let pollTimer = null;
   let reconnectTimer = null;
+  let refreshingLobbies = false;
+  let refreshingServerPool = false;
 
   async function api(path, options = {}) {
     if (!API_BASE) throw new Error('Backend ещё не подключён. Укажи адрес Cloudflare Worker в config.js.');
@@ -549,7 +551,8 @@
   }
 
   async function refreshServerPool() {
-    if (!state.online) return;
+    if (!state.online || refreshingServerPool) return;
+    refreshingServerPool = true;
     try {
       state.serverPool = await api('/api/servers/pool');
       state.serverPool.online = Number(state.serverPool.online || 0);
@@ -563,6 +566,7 @@
         ? state.serverPool.regions.map((item) => item.region + ' · ' + item.amount).join('  /  ')
         : 'Нет активных узлов';
     } catch { /* Pool summary is supplemental to lobby access. */ }
+    finally { refreshingServerPool = false; }
   }
 
   async function refreshLeaderboard() {
@@ -675,7 +679,8 @@
   }
 
   async function refreshLobbies() {
-    if (!state.online || document.visibilityState === 'hidden') return;
+    if (!state.online || document.visibilityState === 'hidden' || refreshingLobbies) return;
+    refreshingLobbies = true;
     try {
       const result = await api('/api/lobbies');
       state.lobbies = Array.isArray(result.lobbies) ? result.lobbies : [];
@@ -688,6 +693,8 @@
         render();
         toast('Потеряно соединение с API: ' + error.message, 'error');
       }
+    } finally {
+      refreshingLobbies = false;
     }
   }
 
