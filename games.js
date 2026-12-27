@@ -232,8 +232,11 @@
     grid.innerHTML = visible.map(renderGameLobby).join("");
   }
 
+  let refreshingGameLobbies = false;
+
   async function refreshGameLobbies() {
-    if (!API_BASE || document.visibilityState === "hidden") return;
+    if (!API_BASE || document.visibilityState === "hidden" || refreshingGameLobbies) return;
+    refreshingGameLobbies = true;
     try {
       const response = await api("/api/game-lobbies");
       state.lobbies = Array.isArray(response.lobbies) ? response.lobbies : [];
@@ -244,6 +247,8 @@
       if (grid && !state.lobbies.length) {
         grid.innerHTML = '<div class="game-empty"><span>API UNAVAILABLE</span><b>Не удалось загрузить матчи.</b><p>' + escapeHtml(error.message) + "</p></div>";
       }
+    } finally {
+      refreshingGameLobbies = false;
     }
   }
 
@@ -475,7 +480,7 @@
       await refreshGameLobbies();
       window.setInterval(() => {
         if (document.visibilityState === "visible") refreshGameLobbies();
-      }, 15000);
+      }, 60000);
     } catch (error) {
       const grid = $("#game-lobby-grid");
       if (grid) grid.innerHTML = '<div class="game-empty"><span>API ERROR</span><b>Не удалось загрузить дисциплины.</b><p>' + escapeHtml(error.message) + "</p></div>";
